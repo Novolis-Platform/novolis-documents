@@ -41,4 +41,7 @@ public sealed class TextBoxBlock : IBlock
 
     /// <summary>When true, layout/paint use <see cref="Typography.CodeFontFamily"/>.</summary>
     public bool UseMonospaceFont { get; init; }
+
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
 }

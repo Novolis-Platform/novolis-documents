@@ -105,11 +105,87 @@ public sealed class SectionLayoutTests
             ],
         };
 
-        var failure = Assert.Throws<LayoutFailure>(
+        var aggregate = Assert.Throws<LayoutFailures>(
             () => DocumentPaginator.Paginate(document, new FakeTextMeasurer()));
 
-        await Assert.That(failure!.Kind).IsEqualTo(LayoutFailureKind.TableRowTooLarge);
+        var failure = aggregate!.Failures.Single();
+        await Assert.That(failure.Kind).IsEqualTo(LayoutFailureKind.TableRowTooLarge);
+        await Assert.That(failure.Code).IsEqualTo("table-row-too-large");
         await Assert.That(failure.RowIndex).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Short_box_defers_to_next_page_when_remaining_space_is_tight()
+    {
+        var filler = new string('x', 2_400);
+        var document = new Document
+        {
+            Meta = new DocumentMeta { Title = "Callout defer" },
+            Setup = new PageSetup
+            {
+                Trim = TrimPresets.Inch6x9,
+                Margin = TrimPresets.DefaultMargin,
+            },
+            Typography = new Typography { BodyFontSizePt = 11f, LineHeight = 1.4f },
+            Sections =
+            [
+                new Section([new Text(filler)]),
+                new Box([new Text("Note: short callout")])
+                {
+                    Origin = new ContentOrigin(BlockKind: "callout", BlockIndex: 1),
+                },
+            ],
+        };
+
+        var plan = DocumentPaginator.Paginate(document, new FakeTextMeasurer());
+        var boxPages = plan.Pages
+            .Where(static page => page.Fragments.Any(static placed => placed.Fragment is BoxFragment))
+            .ToArray();
+
+        await Assert.That(plan.Pages.Count).IsGreaterThan(1);
+        await Assert.That(boxPages.Length).IsEqualTo(1);
+        await Assert.That(boxPages[0].Number).IsGreaterThan(1);
+    }
+
+    [Test]
+    public async Task Oversized_box_reports_measured_page_body_and_remaining()
+    {
+        var document = new Document
+        {
+            Meta = new DocumentMeta { Title = "Oversized box" },
+            Setup = new PageSetup
+            {
+                Trim = TrimPresets.Inch6x9,
+                Margin = TrimPresets.DefaultMargin,
+            },
+            Typography = new Typography(),
+            Sections =
+            [
+                new Box([new Text(new string('x', 100_000))])
+                {
+                    Origin = new ContentOrigin(
+                        Path: "notes.md",
+                        StartLine: 4,
+                        EndLine: 6,
+                        BlockKind: "callout",
+                        BlockIndex: 0),
+                },
+            ],
+        };
+
+        var aggregate = Assert.Throws<LayoutFailures>(
+            () => DocumentPaginator.Paginate(document, new FakeTextMeasurer()));
+        var failure = aggregate!.Failures.Single();
+
+        await Assert.That(failure.Kind).IsEqualTo(LayoutFailureKind.SectionTooLarge);
+        await Assert.That(failure.Code).IsEqualTo("section-too-large");
+        await Assert.That(failure.MeasuredHeightPt).IsGreaterThan(failure.PageBodyHeightPt);
+        await Assert.That(failure.RemainingHeightPt).IsEqualTo(failure.PageBodyHeightPt);
+        await Assert.That(failure.Origin!.Path).IsEqualTo("notes.md");
+        await Assert.That(failure.Origin.BlockKind).IsEqualTo("callout");
+        await Assert.That(failure.Message).Contains("measured=");
+        await Assert.That(failure.Message).Contains("page-body=");
+        await Assert.That(failure.Message).Contains("remaining=");
     }
 
     [Test]

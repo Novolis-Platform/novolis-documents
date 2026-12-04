@@ -8,4 +8,7 @@ public sealed class HeadingBlock : IBlock
 
     /// <summary>Heading text.</summary>
     public required string Text { get; init; }
+
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
 }

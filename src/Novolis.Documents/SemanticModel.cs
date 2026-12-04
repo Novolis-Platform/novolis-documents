@@ -57,6 +57,9 @@ public sealed class Section : ISection, IContainer
     /// <summary>Pagination policy.</summary>
     public SectionLayout Layout { get; }
 
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
+
     static IReadOnlyList<T> Copy<T>(IEnumerable<T> values) =>
         new ReadOnlyCollection<T>(values.ToArray());
 }
@@ -321,6 +324,9 @@ public sealed class ColumnsSection : ISection, IContent
 
     /// <summary>Pagination policy.</summary>
     public SectionLayout Layout { get; }
+
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
 }
 
 /// <summary>A table column.</summary>
@@ -444,6 +450,9 @@ public sealed class TableSection : ISection, IContent
     /// <summary>Pagination policy.</summary>
     public SectionLayout Layout { get; }
 
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
+
     static IReadOnlyList<TableColumn> InferColumns(IEnumerable<TableRow> rows)
     {
         var materialized = rows.ToArray();
@@ -496,7 +505,11 @@ public sealed record KeyValue(string Key, IContent Value) : IContent
 }
 
 /// <summary>Monospace-oriented code content retained for document consumers.</summary>
-public sealed record Code(string Source, string? Language = null) : IContent;
+public sealed record Code(string Source, string? Language = null) : IContent
+{
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
+}
 
 /// <summary>Simple bordered content container.</summary>
 public sealed class Box : ISection, IContainer
@@ -514,6 +527,9 @@ public sealed class Box : ISection, IContainer
 
     /// <summary>Pagination policy.</summary>
     public SectionLayout Layout { get; }
+
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
 
     /// <summary>Box fill.</summary>
     public DocumentColor? Background { get; init; } = DocumentColor.LightGray;

@@ -35,4 +35,7 @@ public sealed class TableBlock : IBlock
 
     /// <summary>Repeat header row when the table breaks across pages.</summary>
     public bool RepeatHeaderOnPageBreak { get; init; } = true;
+
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
 }

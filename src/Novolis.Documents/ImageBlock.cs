@@ -14,4 +14,7 @@ public sealed class ImageBlock : IBlock
 
     /// <summary>Draw height in points.</summary>
     public required float HeightPt { get; init; }
+
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
 }

@@ -54,6 +54,9 @@ public sealed class CodeBlock : IBlock
     /// <summary>Default ink for unstyled spans / plain lines.</summary>
     public DocumentColor TextColor { get; init; } = DocumentColor.Black;
 
+    /// <summary>Optional source provenance.</summary>
+    public ContentOrigin? Origin { get; init; }
+
     /// <summary>Effective lines for layout/paint.</summary>
     public IReadOnlyList<CodeLine> ResolveLines()
     {

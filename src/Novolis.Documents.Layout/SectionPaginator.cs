@@ -25,23 +25,26 @@ public static class SectionPaginator
                 LayoutFailureKind.NoUsablePageArea,
                 $"The page has no usable content area ({width:0.##} × {height:0.##} points).",
                 availableWidthPt: width,
-                availableHeightPt: height);
+                availableHeightPt: height,
+                pageBodyHeightPt: height,
+                remainingHeightPt: height);
         }
 
         var pages = new List<PageSlice>();
         var outline = new List<TocEntry>();
+        var failures = new List<LayoutFailure>();
 
         if (document.FirstPage is { Sections.Count: > 0 } first)
-            PaginateRegion(document, first.Sections, PageKind.First, width, height, measurer, pages, outline);
+            PaginateRegion(document, first.Sections, PageKind.First, width, height, measurer, pages, outline, failures);
 
         var bodySections = document.Sections;
         if (bodySections.Count > 0)
-            PaginateRegion(document, bodySections, PageKind.Body, width, height, measurer, pages, outline);
+            PaginateRegion(document, bodySections, PageKind.Body, width, height, measurer, pages, outline, failures);
         else if (pages.Count == 0 && document.LastPage is null)
             pages.Add(CreatePage(PageKind.Body, 1));
 
         if (document.LastPage is { Sections.Count: > 0 } last)
-            PaginateRegion(document, last.Sections, PageKind.Last, width, height, measurer, pages, outline);
+            PaginateRegion(document, last.Sections, PageKind.Last, width, height, measurer, pages, outline, failures);
 
         if (pages.Count == 0)
             pages.Add(CreatePage(PageKind.Body, 1));
@@ -51,6 +54,9 @@ public static class SectionPaginator
             page.ShowHeader = HeaderApplies(document.Header, page.Kind);
             page.ShowFooter = FooterApplies(document.Footer, page.Kind);
         }
+
+        if (failures.Count > 0)
+            throw new LayoutFailures(failures);
 
         return new PagePlan
         {
@@ -67,7 +73,8 @@ public static class SectionPaginator
         float pageHeight,
         ITextMeasurer measurer,
         List<PageSlice> pages,
-        List<TocEntry> outline)
+        List<TocEntry> outline,
+        List<LayoutFailure> failures)
     {
         var pending = new Queue<ISection>(sourceSections);
         string? chapterTitle = null;
@@ -143,12 +150,16 @@ public static class SectionPaginator
                     case SectionLayoutResult.NeedsNewPage:
                         if (page.Fragments.Count == 0 && page.Blocks.Count == 0)
                         {
-                            throw new LayoutFailure(
+                            failures.Add(new LayoutFailure(
                                 LayoutFailureKind.UnsatisfiableKeepTogether,
                                 $"Section {section.GetType().Name} cannot fit on an empty page.",
                                 section.GetType(),
                                 width,
-                                pageHeight);
+                                pageHeight,
+                                origin: GetOrigin(section),
+                                pageBodyHeightPt: pageHeight,
+                                remainingHeightPt: remaining));
+                            break;
                         }
 
                         page = CreatePage(kind, pages.Count + 1, chapterTitle);
@@ -158,13 +169,23 @@ public static class SectionPaginator
                         continue;
 
                     case SectionLayoutResult.Impossible impossible:
-                        throw impossible.Failure;
+                        failures.Add(impossible.Failure);
+                        break;
                 }
 
                 break;
             }
         }
     }
+
+    static ContentOrigin? GetOrigin(ISection section) => section switch
+    {
+        Section flow => flow.Origin,
+        Box box => box.Origin,
+        TableSection table => table.Origin,
+        ColumnsSection columns => columns.Origin,
+        _ => null,
+    };
 
     static SectionLayoutResult LayoutSection(
         Document document,
@@ -284,7 +305,10 @@ public static class SectionPaginator
                     tailContents.AddRange(section.Contents.Skip(index + 1));
                     var tail = new Section(
                         tailContents,
-                        section.Layout with { SpaceBefore = 0f });
+                        section.Layout with { SpaceBefore = 0f })
+                    {
+                        Origin = section.Origin,
+                    };
                     var height = used + separator + lineCount * lineHeight;
                     return new SectionLayoutResult.Split(
                         new FlowFragment(section, head, height),
@@ -296,13 +320,17 @@ public static class SectionPaginator
             {
                 if (itemHeight > pageHeight)
                 {
+                    var contentOrigin = content is Code code ? code.Origin : section.Origin;
                     return new SectionLayoutResult.Impossible(new LayoutFailure(
                         LayoutFailureKind.SectionTooLarge,
                         $"Content in {section.GetType().Name} measures {itemHeight:0.##} points, larger than the page body.",
                         section.GetType(),
                         width,
                         pageHeight,
-                        itemHeight));
+                        itemHeight,
+                        origin: contentOrigin,
+                        pageBodyHeightPt: pageHeight,
+                        remainingHeightPt: availableHeight));
                 }
 
                 return new SectionLayoutResult.NeedsNewPage();
@@ -311,7 +339,10 @@ public static class SectionPaginator
             var remainingContents = section.Contents.Skip(index).ToArray();
             var remainingSection = new Section(
                 remainingContents,
-                section.Layout with { SpaceBefore = 0f });
+                section.Layout with { SpaceBefore = 0f })
+            {
+                Origin = section.Origin,
+            };
             return new SectionLayoutResult.Split(
                 new FlowFragment(section, head, used),
                 remainingSection);
@@ -319,7 +350,10 @@ public static class SectionPaginator
 
         return new SectionLayoutResult.Split(
             new FlowFragment(section, head, used),
-            new Section([], section.Layout with { SpaceBefore = 0f }));
+            new Section([], section.Layout with { SpaceBefore = 0f })
+            {
+                Origin = section.Origin,
+            });
     }
 
     static SectionLayoutResult LayoutColumns(
@@ -354,7 +388,7 @@ public static class SectionPaginator
         height += before;
         if (height <= availableHeight)
             return new SectionLayoutResult.Fits(new ColumnsFragment(section, height, widths));
-        if (height <= pageHeight && section.Layout.KeepTogether)
+        if (height <= pageHeight)
             return new SectionLayoutResult.NeedsNewPage();
         return new SectionLayoutResult.Impossible(new LayoutFailure(
             LayoutFailureKind.SectionTooLarge,
@@ -362,7 +396,10 @@ public static class SectionPaginator
             section.GetType(),
             width,
             pageHeight,
-            height));
+            height,
+            origin: section.Origin,
+            pageBodyHeightPt: pageHeight,
+            remainingHeightPt: availableHeight));
     }
 
     static SectionLayoutResult LayoutBox(
@@ -377,7 +414,7 @@ public static class SectionPaginator
         var height = MeasureContents(document, section.Contents, width - 12f, measurer) + 12f + before;
         if (height <= availableHeight)
             return new SectionLayoutResult.Fits(new BoxFragment(section, height));
-        if (height <= pageHeight && section.Layout.KeepTogether)
+        if (height <= pageHeight)
             return new SectionLayoutResult.NeedsNewPage();
         return new SectionLayoutResult.Impossible(new LayoutFailure(
             LayoutFailureKind.SectionTooLarge,
@@ -385,7 +422,10 @@ public static class SectionPaginator
             section.GetType(),
             width,
             pageHeight,
-            height));
+            height,
+            origin: section.Origin,
+            pageBodyHeightPt: pageHeight,
+            remainingHeightPt: availableHeight));
     }
 
     static SectionLayoutResult LayoutTable(
@@ -471,7 +511,10 @@ public static class SectionPaginator
                     width,
                     pageHeight,
                     rowHeight,
-                    rowIndex));
+                    rowIndex,
+                    origin: (table.Origin ?? new ContentOrigin()) with { BlockKind = "table-row" },
+                    pageBodyHeightPt: pageHeight,
+                    remainingHeightPt: availableHeight));
             }
 
             if (used + rowHeight <= availableHeight)
@@ -493,7 +536,10 @@ public static class SectionPaginator
                         width,
                         pageHeight,
                         headerHeight + rowHeight,
-                        rowIndex));
+                        rowIndex,
+                        origin: (table.Origin ?? new ContentOrigin()) with { BlockKind = "table-row" },
+                        pageBodyHeightPt: pageHeight,
+                        remainingHeightPt: availableHeight));
                 }
 
                 return new SectionLayoutResult.NeedsNewPage();
@@ -509,7 +555,10 @@ public static class SectionPaginator
                 tailColumns,
                 tailRows,
                 table.Options,
-                table.Layout with { SpaceBefore = 0f });
+                table.Layout with { SpaceBefore = 0f })
+            {
+                Origin = table.Origin,
+            };
             return new SectionLayoutResult.Split(
                 new TableFragment(
                     table,
@@ -540,7 +589,10 @@ public static class SectionPaginator
                         table.GetType(),
                         width,
                         pageHeight,
-                        headerHeight + footerHeight));
+                        headerHeight + footerHeight,
+                        origin: table.Origin,
+                        pageBodyHeightPt: pageHeight,
+                        remainingHeightPt: availableHeight));
                 }
 
                 return new SectionLayoutResult.NeedsNewPage();
