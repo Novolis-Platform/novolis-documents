@@ -26,6 +26,10 @@ public static class DocumentPdf
     public static byte[] ToBytes(Document document, DocumentPdfOptions? options = null) =>
         SemanticDocumentPdfRenderer.ToBytes(document, options);
 
+    /// <summary>Renders each page to PNG bytes with the PDF painter.</summary>
+    public static IReadOnlyList<byte[]> RenderPagePngs(Document document, DocumentPdfOptions? options = null) =>
+        SemanticDocumentPdfRenderer.ToPagePngs(document, options);
+
     /// <summary>Paginates a semantic document with the renderer's real font metrics.</summary>
     public static PagePlan Layout(Document document, DocumentPdfOptions? options = null)
     {

@@ -57,6 +57,51 @@ internal static class SemanticDocumentPdfRenderer
         return PdfOutlineWriter.Append(stream.ToArray(), pdfDocument);
     }
 
+    /// <summary>Renders each planned page to a PNG using the same painter as the PDF.</summary>
+    public static IReadOnlyList<byte[]> ToPagePngs(Document document, DocumentPdfOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        options ??= new DocumentPdfOptions();
+
+        using var typeface = LoadTypeface(options.BodyFontPath, bold: false);
+        using var boldTypeface = LoadTypeface(options.BoldFontPath ?? options.BodyFontPath, bold: true);
+        using var monoTypeface = LoadMonoTypeface(document.Typography.CodeFontFamily);
+        var measurer = new SkiaTextMeasurer(
+            typeface,
+            boldTypeface,
+            monoTypeface,
+            document.Typography.CodeFontFamily);
+        var plan = SectionPaginator.Paginate(document, measurer);
+        var width = document.Setup.Trim.Width.Points;
+        var height = document.Setup.Trim.Height.Points;
+        const float scale = 2f;
+        var pages = new List<byte[]>(plan.Pages.Count);
+        foreach (var page in plan.Pages)
+        {
+            var pxW = System.Math.Max(1, (int)System.Math.Ceiling(width * scale));
+            var pxH = System.Math.Max(1, (int)System.Math.Ceiling(height * scale));
+            using var bitmap = new SKBitmap(pxW, pxH, SKColorType.Rgba8888, SKAlphaType.Premul);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Scale(scale);
+            DrawPage(
+                canvas,
+                document,
+                page,
+                plan.Pages.Count,
+                typeface,
+                boldTypeface,
+                monoTypeface,
+                measurer);
+            canvas.Flush();
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100)
+                ?? throw new InvalidOperationException("Page PNG encode failed.");
+            pages.Add(data.ToArray());
+        }
+
+        return pages;
+    }
+
     static void DrawPage(
         SKCanvas canvas,
         Document document,
