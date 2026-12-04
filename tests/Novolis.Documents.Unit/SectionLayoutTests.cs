@@ -148,6 +148,44 @@ public sealed class SectionLayoutTests
     }
 
     [Test]
+    public async Task Tall_code_block_splits_across_pages()
+    {
+        var lines = string.Join('\n', Enumerable.Repeat("code line that wraps the page", 200));
+        var document = new Document
+        {
+            Meta = new DocumentMeta { Title = "Tall code" },
+            Setup = new PageSetup
+            {
+                Trim = TrimPresets.Inch6x9,
+                Margin = TrimPresets.DefaultMargin,
+            },
+            Typography = new Typography { BodyFontSizePt = 11f, CodeFontFamily = "Consolas" },
+            Sections =
+            [
+                new Section(
+                [
+                    new Code(lines, "text")
+                    {
+                        Origin = new ContentOrigin(BlockKind: "code-fence", BlockIndex: 0),
+                    },
+                ]),
+            ],
+        };
+
+        var plan = DocumentPaginator.Paginate(document, new FakeTextMeasurer());
+        await Assert.That(plan.Pages.Count).IsGreaterThan(1);
+        var codeFragments = plan.Pages
+            .SelectMany(static page => page.Fragments)
+            .Select(static placed => placed.Fragment)
+            .OfType<FlowFragment>()
+            .SelectMany(static fragment => fragment.Contents.OfType<Code>())
+            .ToArray();
+        await Assert.That(codeFragments.Length).IsGreaterThan(1);
+        await Assert.That(string.Join('\n', codeFragments.Select(static c => c.Source)))
+            .IsEqualTo(lines);
+    }
+
+    [Test]
     public async Task Oversized_box_reports_measured_page_body_and_remaining()
     {
         var document = new Document

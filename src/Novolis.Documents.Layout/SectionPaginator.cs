@@ -316,6 +316,25 @@ public static class SectionPaginator
                 }
             }
 
+            if (content is Code codeContent
+                && TrySplitCode(
+                    document,
+                    section,
+                    codeContent,
+                    head,
+                    used,
+                    separator,
+                    after,
+                    availableHeight,
+                    pageHeight,
+                    width,
+                    measurer,
+                    index,
+                    out var codeSplit))
+            {
+                return codeSplit;
+            }
+
             if (head.Count == 0)
             {
                 if (itemHeight > pageHeight)
@@ -759,11 +778,93 @@ public static class SectionPaginator
         float width,
         ITextMeasurer measurer)
     {
-        var style = new TextStyle(
+        var style = CodeTextStyle(document);
+        return measurer.MeasureHeight(code.Source, System.Math.Max(8f, width - 12f), style) + 12f;
+    }
+
+    static TextStyle CodeTextStyle(Document document) =>
+        new(
             document.Typography.CodeFontFamily,
             System.Math.Max(6f, document.Typography.BodyFontSizePt - 2f),
             1.25f);
-        return measurer.MeasureHeight(code.Source, System.Math.Max(8f, width - 12f), style) + 12f;
+
+    /// <summary>
+    /// Splits a code fence across pages by wrapped line, matching the paged-document PlaceCode behavior.
+    /// </summary>
+    static bool TrySplitCode(
+        Document document,
+        Section section,
+        Code code,
+        List<IContent> head,
+        float used,
+        float separator,
+        float after,
+        float availableHeight,
+        float pageHeight,
+        float width,
+        ITextMeasurer measurer,
+        int contentIndex,
+        out SectionLayoutResult result)
+    {
+        result = null!;
+        var style = CodeTextStyle(document);
+        var textWidth = System.Math.Max(8f, width - 12f);
+        var lines = measurer.WrapLines(code.Source, textWidth, style);
+        if (lines.Count == 0)
+            lines = [string.Empty];
+
+        var lineHeight = System.Math.Max(style.FontSizePt, style.FontSizePt * style.LineHeight);
+        const float chrome = 12f;
+        var room = System.Math.Max(0f, availableHeight - used - separator - after - chrome);
+        var lineCount = System.Math.Min(lines.Count, System.Math.Max(0, (int)System.Math.Floor(room / lineHeight)));
+
+        if (lineCount <= 0)
+        {
+            if (head.Count > 0)
+                return false;
+
+            // Need a fresh page for the first line(s).
+            if (chrome + lineHeight > pageHeight)
+            {
+                result = new SectionLayoutResult.Impossible(new LayoutFailure(
+                    LayoutFailureKind.SectionTooLarge,
+                    $"Code line measures {chrome + lineHeight:0.##} points, larger than the page body.",
+                    section.GetType(),
+                    width,
+                    pageHeight,
+                    chrome + lineHeight,
+                    origin: code.Origin ?? section.Origin,
+                    pageBodyHeightPt: pageHeight,
+                    remainingHeightPt: availableHeight));
+                return true;
+            }
+
+            result = new SectionLayoutResult.NeedsNewPage();
+            return true;
+        }
+
+        head.Add(new Code(string.Join("\n", lines.Take(lineCount)), code.Language)
+        {
+            Origin = code.Origin,
+        });
+        var tailContents = new List<IContent>();
+        if (lineCount < lines.Count)
+        {
+            tailContents.Add(new Code(string.Join("\n", lines.Skip(lineCount)), code.Language)
+            {
+                Origin = code.Origin,
+            });
+        }
+
+        tailContents.AddRange(section.Contents.Skip(contentIndex + 1));
+        var height = used + separator + chrome + lineCount * lineHeight;
+        result = new SectionLayoutResult.Split(
+            new FlowFragment(section, head, height),
+            new Section(tailContents, section.Layout with { SpaceBefore = 0f })
+            {
+                Origin = section.Origin,
+            });
+        return true;
     }
 
     static float MeasureRow(
