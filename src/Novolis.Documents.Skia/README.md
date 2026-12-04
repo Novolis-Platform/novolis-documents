@@ -18,7 +18,7 @@ Embeds a Latin-subset **Liberation Serif** (OFL) by default so short PDFs stay s
 dotnet add package Novolis.Documents.Skia
 ```
 
-Requires .NET 10 (`net10.0`). Restore from nuget.org + GitHub Packages.
+Requires .NET 11 (`net11.0`). Restore from nuget.org + GitHub Packages.
 
 ## Quick start
 

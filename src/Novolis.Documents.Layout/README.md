@@ -16,7 +16,7 @@ semantic fragments, row-based table splitting, and resolved header/footer flags.
 dotnet add package Novolis.Documents.Layout
 ```
 
-Requires .NET 10 (`net10.0`). Usually pulled transitively by `Novolis.Documents.Skia`.
+Requires .NET 11 (`net11.0`). Usually pulled transitively by `Novolis.Documents.Skia`.
 
 ## Quick start
 
