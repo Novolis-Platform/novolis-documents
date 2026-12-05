@@ -33,7 +33,7 @@ internal static class SkiaPagedCodeLayout
         var lines = code.ResolveLines();
         var height = pad * 2f + System.Math.Max(1, lines.Count) * lineStep;
         _ = width;
-        return new Result(height, pad, fontSize, lineStep, 0f, x: 0f) with { };
+        return new Result(height, pad, fontSize, lineStep, 0f, 0f);
     }
 
     internal static Result WithGutter(Result layout, CodeBlock code, SKFont font)

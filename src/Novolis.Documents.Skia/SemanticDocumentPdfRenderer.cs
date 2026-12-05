@@ -386,7 +386,7 @@ internal static class SemanticDocumentPdfRenderer
         float width,
         SkiaTextMeasurer measurer)
     {
-        var widths = ResolveWidths(table, width, document, measurer);
+        var widths = ResolveTableWidths(table, width, document, measurer);
         if (widths is null)
             return 0f;
 
