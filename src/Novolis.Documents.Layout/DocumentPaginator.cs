@@ -115,98 +115,17 @@ public static class DocumentPaginator
         PageKind kind,
         int startNumber)
     {
-        var pages = new List<PageSlice>();
         var contentHeight = ContentHeight(document);
         var width = ContentWidth(document);
-        var blocks = new List<PlacedBlock>();
-        float y = 0;
-        var pageNumber = startNumber;
-        var typography = document.Typography;
-
-        void Flush()
-        {
-            if (blocks.Count == 0)
-                return;
-            var (showHeader, showFooter) = ResolveBands(document, kind);
-            pages.Add(new PageSlice
-            {
-                Kind = kind,
-                Number = pageNumber++,
-                Blocks = blocks.ToList(),
-                ShowHeader = showHeader,
-                ShowFooter = showFooter,
-            });
-            blocks.Clear();
-            y = 0;
-        }
-
+        var state = new PagedRegionPagination(
+            document, measurer, kind, startNumber, contentHeight, width);
         foreach (var block in flow)
-        {
-            switch (block)
-            {
-                case PageBreakBlock:
-                    Flush();
-                    continue;
-                case LineBreakBlock lineBreak:
-                {
-                    var height = MeasureBlock(lineBreak, document, measurer, width);
-                    if (y + height > contentHeight && blocks.Count > 0)
-                        Flush();
-                    blocks.Add(new PlacedBlock(lineBreak, y, height));
-                    y += height;
-                    continue;
-                }
-                case BlankPageBlock:
-                    Flush();
-                    {
-                        var (showHeader, showFooter) = ResolveBands(document, kind);
-                        pages.Add(new PageSlice
-                        {
-                            Kind = kind,
-                            Number = pageNumber++,
-                            Blocks = [],
-                            ShowHeader = showHeader,
-                            ShowFooter = showFooter,
-                        });
-                    }
-                    continue;
-                case ParagraphBlock paragraph:
-                    PlaceParagraph(paragraph, document, measurer, width, contentHeight, ref y, blocks, Flush);
-                    continue;
-                case TableBlock table:
-                    PlaceTable(table, document, measurer, width, contentHeight, ref y, blocks, Flush);
-                    continue;
-                case TextBoxBlock textBox:
-                    PlaceTextBox(textBox, document, measurer, width, contentHeight, ref y, blocks, Flush);
-                    continue;
-                case CodeBlock code:
-                    PlaceCode(code, document, measurer, width, contentHeight, ref y, blocks, Flush);
-                    continue;
-                case HeadingBlock heading:
-                {
-                    var height = MeasureBlock(heading, document, measurer, width);
-                    if (y + height > contentHeight && blocks.Count > 0)
-                        Flush();
-                    blocks.Add(new PlacedBlock(heading, y, height));
-                    y += height + (heading.Level == 1
-                        ? typography.AfterLevel1SpacingPt
-                        : typography.AfterHeadingSpacingPt);
-                    continue;
-                }
-            }
-
-            var blockHeight = MeasureBlock(block, document, measurer, width);
-            if (y + blockHeight > contentHeight && blocks.Count > 0)
-                Flush();
-            blocks.Add(new PlacedBlock(block, y, blockHeight));
-            y += blockHeight + typography.ParagraphSpacingPt;
-        }
-
-        Flush();
-        if (pages.Count == 0)
+            state.PlaceBlock(block);
+        state.Flush();
+        if (state.Pages.Count == 0)
         {
             var (showHeader, showFooter) = ResolveBands(document, kind);
-            pages.Add(new PageSlice
+            state.Pages.Add(new PageSlice
             {
                 Kind = kind,
                 Number = startNumber,
@@ -216,7 +135,7 @@ public static class DocumentPaginator
             });
         }
 
-        return pages;
+        return state.Pages;
     }
 
     static List<PageSlice> PaginateBody(
@@ -225,294 +144,19 @@ public static class DocumentPaginator
         int startNumber,
         List<TocEntry> level1)
     {
-        var pages = new List<PageSlice>();
-        var contentHeight = ContentHeight(document);
-        var width = ContentWidth(document);
-        var blocks = new List<PlacedBlock>();
-        float y = 0;
-        var pageNumber = startNumber;
-        string? chapterTitle = null;
-        var typography = document.Typography;
-
-        void Flush()
-        {
-            if (blocks.Count == 0)
-                return;
-            var (showHeader, showFooter) = ResolveBands(document, PageKind.Body);
-            pages.Add(new PageSlice
-            {
-                Kind = PageKind.Body,
-                Number = pageNumber,
-                Blocks = blocks.ToList(),
-                ShowHeader = showHeader,
-                ShowFooter = showFooter,
-                ChapterTitle = chapterTitle,
-            });
-            pageNumber++;
-            blocks.Clear();
-            y = 0;
-        }
-
+        var state = new PagedBodyPagination(
+            document,
+            measurer,
+            startNumber,
+            ContentHeight(document),
+            ContentWidth(document));
         foreach (var block in document.Body)
-        {
-            switch (block)
-            {
-                case PageBreakBlock:
-                    Flush();
-                    continue;
-                case LineBreakBlock lineBreak:
-                {
-                    var height = MeasureBlock(lineBreak, document, measurer, width);
-                    if (y + height > contentHeight && blocks.Count > 0)
-                        Flush();
-                    blocks.Add(new PlacedBlock(lineBreak, y, height));
-                    y += height;
-                    continue;
-                }
-                case BlankPageBlock:
-                    Flush();
-                    {
-                        var (showHeader, showFooter) = ResolveBands(document, PageKind.Body);
-                        pages.Add(new PageSlice
-                        {
-                            Kind = PageKind.Body,
-                            Number = pageNumber++,
-                            Blocks = [],
-                            ShowHeader = showHeader,
-                            ShowFooter = showFooter,
-                            ChapterTitle = chapterTitle,
-                        });
-                    }
-                    continue;
-                case HeadingBlock { Level: 1 } h1:
-                    if (blocks.Count > 0)
-                        Flush();
-                    chapterTitle = h1.Text;
-                    if (!string.IsNullOrWhiteSpace(h1.Text))
-                        level1.Add(new TocEntry(h1.Text.Trim(), pageNumber));
-                    {
-                        var style = HeadingStyle(typography, 1);
-                        var h = measurer.MeasureHeight(h1.Text, width, style);
-                        blocks.Add(new PlacedBlock(h1, y, h));
-                        y += h + typography.AfterLevel1SpacingPt;
-                    }
-                    continue;
-                case CoverBlock or TocBlock:
-                    continue;
-                case ParagraphBlock paragraph:
-                    PlaceParagraph(paragraph, document, measurer, width, contentHeight,
-                        ref y, blocks, Flush);
-                    continue;
-                case TableBlock table:
-                    PlaceTable(table, document, measurer, width, contentHeight,
-                        ref y, blocks, Flush);
-                    continue;
-                case TextBoxBlock textBox:
-                    PlaceTextBox(textBox, document, measurer, width, contentHeight,
-                        ref y, blocks, Flush);
-                    continue;
-                case CodeBlock code:
-                    PlaceCode(code, document, measurer, width, contentHeight,
-                        ref y, blocks, Flush);
-                    continue;
-                case ColumnsBlock columns:
-                {
-                    var height = MeasureBlock(columns, document, measurer, width);
-                    if (y + height > contentHeight && blocks.Count > 0)
-                        Flush();
-                    blocks.Add(new PlacedBlock(columns, y, height));
-                    y += height + typography.ParagraphSpacingPt;
-                    continue;
-                }
-                case ImageBlock image:
-                {
-                    var height = MeasureBlock(image, document, measurer, width);
-                    if (y + height > contentHeight && blocks.Count > 0)
-                        Flush();
-                    blocks.Add(new PlacedBlock(image, y, height));
-                    y += height + typography.ParagraphSpacingPt;
-                    continue;
-                }
-                case HeadingBlock heading:
-                {
-                    var height = MeasureBlock(heading, document, measurer, width);
-                    if (y + height > contentHeight && blocks.Count > 0)
-                        Flush();
-                    blocks.Add(new PlacedBlock(heading, y, height));
-                    y += height + (heading.Level == 1
-                        ? typography.AfterLevel1SpacingPt
-                        : typography.AfterHeadingSpacingPt);
-                    continue;
-                }
-            }
-
-            var blockHeight = MeasureBlock(block, document, measurer, width);
-            if (y + blockHeight > contentHeight && blocks.Count > 0)
-                Flush();
-
-            blocks.Add(new PlacedBlock(block, y, blockHeight));
-            y += blockHeight + typography.ParagraphSpacingPt;
-        }
-
-        Flush();
-        return pages;
+            state.PlaceBlock(block, level1);
+        state.Flush();
+        return state.Pages;
     }
 
-    static void PlaceParagraph(
-        ParagraphBlock paragraph,
-        PagedDocument document,
-        ITextMeasurer measurer,
-        float width,
-        float contentHeight,
-        ref float y,
-        List<PlacedBlock> blocks,
-        Action flush)
-    {
-        var style = BodyStyle(document.Typography);
-        var lines = measurer.WrapLines(paragraph.Text, width, style);
-        if (lines.Count == 0)
-            lines = [string.Empty];
-
-        var lineStep = System.Math.Max(1f, style.FontSizePt * style.LineHeight);
-        var spacing = document.Typography.ParagraphSpacingPt;
-        var index = 0;
-
-        while (index < lines.Count)
-        {
-            if (y + lineStep > contentHeight && blocks.Count > 0)
-                flush();
-
-            var remaining = System.Math.Max(lineStep, contentHeight - y);
-            var maxLines = System.Math.Max(1, (int)(remaining / lineStep));
-            var take = System.Math.Min(maxLines, lines.Count - index);
-            if (take <= 0)
-                take = 1;
-
-            var slice = lines.Skip(index).Take(take).ToArray();
-            var chunk = slice.Length == 1
-                ? slice[0]
-                : string.Join(' ', slice.Where(static l => l.Length > 0));
-
-            var height = System.Math.Max(style.FontSizePt, take * lineStep);
-            blocks.Add(new PlacedBlock(new ParagraphBlock { Text = chunk }, y, height));
-            y += height + spacing;
-            index += take;
-
-            if (index < lines.Count)
-                flush();
-        }
-    }
-
-    static void PlaceTable(
-        TableBlock table,
-        PagedDocument document,
-        ITextMeasurer measurer,
-        float width,
-        float contentHeight,
-        ref float y,
-        List<PlacedBlock> blocks,
-        Action flush)
-    {
-        var columns = ColumnCount(table);
-        if (columns == 0)
-            return;
-
-        var typography = document.Typography;
-        var padding = typography.TableCellPaddingPt;
-        var style = TableStyle(typography);
-        var colWidths = ResolveWidths(table.ColumnWidths, columns, width);
-        var showHeader = table.ShowHeader && table.Headers.Count > 0;
-        var headerHeight = showHeader
-            ? MeasureTableRow(table.Headers, columns, colWidths, padding, style, measurer)
-            : 0f;
-
-        var rowIndex = 0;
-        var placedAnySlice = false;
-        while (rowIndex < table.Rows.Count || (!placedAnySlice && showHeader && table.Rows.Count == 0))
-        {
-            // Keep the header on the first emitted slice even when we had to flush
-            // leftover page content before the table could start.
-            bool IncludeHeader() =>
-                showHeader && (!placedAnySlice || table.RepeatHeaderOnPageBreak);
-
-            var includeHeader = IncludeHeader();
-            var used = includeHeader ? headerHeight : 0f;
-            if (y + used > contentHeight && blocks.Count > 0)
-            {
-                flush();
-                includeHeader = IncludeHeader();
-                used = includeHeader ? headerHeight : 0f;
-            }
-
-            var sliceRows = new List<IReadOnlyList<string>>();
-            while (rowIndex < table.Rows.Count)
-            {
-                var rowH = MeasureTableRow(table.Rows[rowIndex], columns, colWidths, padding, style, measurer);
-                var remaining = contentHeight - y;
-                if (used + rowH > remaining && sliceRows.Count > 0)
-                    break;
-
-                if (used + rowH > remaining && sliceRows.Count == 0)
-                {
-                    // Header (optional) fits alone but the next row does not — move on
-                    // when there is prior content; otherwise accept an oversized row so
-                    // pagination cannot stall.
-                    if (blocks.Count > 0)
-                    {
-                        flush();
-                        includeHeader = IncludeHeader();
-                        used = includeHeader ? headerHeight : 0f;
-                        continue;
-                    }
-
-                    sliceRows.Add(table.Rows[rowIndex]);
-                    used += rowH;
-                    rowIndex++;
-                    break;
-                }
-
-                sliceRows.Add(table.Rows[rowIndex]);
-                used += rowH;
-                rowIndex++;
-            }
-
-            // Header-only slice when the table has no body rows.
-            if (sliceRows.Count == 0 && !(includeHeader && table.Rows.Count == 0))
-            {
-                if (blocks.Count > 0)
-                {
-                    flush();
-                    continue;
-                }
-
-                // Empty page but nothing fits (degenerate header taller than page): emit header alone.
-                if (!includeHeader)
-                    break;
-            }
-
-            var slice = new TableBlock
-            {
-                Headers = includeHeader ? table.Headers : [],
-                Rows = sliceRows,
-                ColumnWidths = table.ColumnWidths,
-                ColumnAlignments = table.ColumnAlignments,
-                ShowHeader = includeHeader,
-                RuleStyle = table.RuleStyle,
-                HeaderBackground = table.HeaderBackground,
-                RepeatHeaderOnPageBreak = table.RepeatHeaderOnPageBreak,
-            };
-            blocks.Add(new PlacedBlock(slice, y, used));
-            y += used + typography.ParagraphSpacingPt;
-            placedAnySlice = true;
-
-            if (rowIndex < table.Rows.Count)
-                flush();
-            else
-                break;
-        }
-    }
-
-    static int ColumnCount(TableBlock table)
+    internal static int ColumnCount(TableBlock table)
     {
         var n = table.Headers.Count;
         foreach (var row in table.Rows)
@@ -520,37 +164,7 @@ public static class DocumentPaginator
         return n;
     }
 
-    static float[] ResolveWidths(IReadOnlyList<float>? fractions, int count, float totalWidth)
-    {
-        var widths = new float[count];
-        if (count <= 0)
-            return widths;
-
-        if (fractions is null || fractions.Count != count)
-        {
-            var equal = totalWidth / count;
-            for (var i = 0; i < count; i++)
-                widths[i] = equal;
-            return widths;
-        }
-
-        float sum = 0f;
-        for (var i = 0; i < count; i++)
-            sum += System.Math.Max(0f, fractions[i]);
-        if (sum <= 0f)
-        {
-            var equal = totalWidth / count;
-            for (var i = 0; i < count; i++)
-                widths[i] = equal;
-            return widths;
-        }
-
-        for (var i = 0; i < count; i++)
-            widths[i] = totalWidth * System.Math.Max(0f, fractions[i]) / sum;
-        return widths;
-    }
-
-    static float MeasureTableRow(
+    internal static float MeasureTableRow(
         IReadOnlyList<string> cells,
         int columns,
         float[] colWidths,
@@ -569,122 +183,6 @@ public static class DocumentPaginator
         }
 
         return max + padding * 2f;
-    }
-
-    static void PlaceTextBox(
-        TextBoxBlock box,
-        PagedDocument document,
-        ITextMeasurer measurer,
-        float width,
-        float contentHeight,
-        ref float y,
-        List<PlacedBlock> blocks,
-        Action flush)
-    {
-        var lines = box.Lines.Count == 0 ? (IReadOnlyList<string>)[string.Empty] : box.Lines;
-        var style = box.UseMonospaceFont
-            ? new TextStyle(document.Typography.CodeFontFamily, box.FontSizePt, box.LineHeight)
-            : new TextStyle(document.Typography.BodyFontFamily, box.FontSizePt, box.LineHeight);
-        var textWidth = System.Math.Max(8f, width - box.PaddingPt * 2f);
-        var lineStep = System.Math.Max(1f, box.FontSizePt * box.LineHeight) + box.LineGapPt;
-        var pad = box.PaddingPt * 2f;
-
-        var index = 0;
-        while (index < lines.Count)
-        {
-            var chrome = pad;
-            if (y + chrome + lineStep > contentHeight && blocks.Count > 0)
-                flush();
-
-            var remaining = System.Math.Max(lineStep, contentHeight - y - chrome);
-            var maxLines = System.Math.Max(1, (int)(remaining / lineStep));
-            var take = System.Math.Min(maxLines, lines.Count - index);
-            var sliceLines = lines.Skip(index).Take(take).ToArray();
-            var height = chrome + take * lineStep;
-            // Measure wrapped lines in case a single line wraps taller than lineStep.
-            float measured = pad;
-            foreach (var line in sliceLines)
-                measured += System.Math.Max(lineStep, measurer.MeasureHeight(line, textWidth, style) + box.LineGapPt);
-            height = System.Math.Max(height, measured);
-
-            var slice = new TextBoxBlock
-            {
-                Lines = sliceLines,
-                PaddingPt = box.PaddingPt,
-                BorderStrokePt = box.BorderStrokePt,
-                BorderColor = box.BorderColor,
-                Background = box.Background,
-                AccentBorderLeftPt = box.AccentBorderLeftPt,
-                AccentColor = box.AccentColor,
-                FontSizePt = box.FontSizePt,
-                LineHeight = box.LineHeight,
-                LineGapPt = box.LineGapPt,
-                TextColor = box.TextColor,
-                UseMonospaceFont = box.UseMonospaceFont,
-            };
-            blocks.Add(new PlacedBlock(slice, y, height));
-            y += height + document.Typography.ParagraphSpacingPt;
-            index += take;
-
-            if (index < lines.Count)
-                flush();
-        }
-    }
-
-    static void PlaceCode(
-        CodeBlock code,
-        PagedDocument document,
-        ITextMeasurer measurer,
-        float width,
-        float contentHeight,
-        ref float y,
-        List<PlacedBlock> blocks,
-        Action flush)
-    {
-        var lines = code.ResolveLines();
-        var lineStep = System.Math.Max(1f, code.FontSizePt * code.LineHeight);
-        var pad = code.PaddingPt * 2f;
-        var index = 0;
-        var lineNumber = code.FirstLineNumber;
-
-        while (index < lines.Count)
-        {
-            var chrome = pad;
-            if (y + chrome + lineStep > contentHeight && blocks.Count > 0)
-                flush();
-
-            var remaining = System.Math.Max(lineStep, contentHeight - y - chrome);
-            var maxLines = System.Math.Max(1, (int)(remaining / lineStep));
-            var take = System.Math.Min(maxLines, lines.Count - index);
-            var sliceLines = lines.Skip(index).Take(take).ToArray();
-            var height = chrome + take * lineStep;
-
-            var slice = new CodeBlock
-            {
-                Lines = [],
-                StyledLines = sliceLines,
-                Language = code.Language,
-                ShowLineNumbers = code.ShowLineNumbers,
-                FirstLineNumber = lineNumber,
-                LineNumberColor = code.LineNumberColor,
-                PaddingPt = code.PaddingPt,
-                FontSizePt = code.FontSizePt,
-                LineHeight = code.LineHeight,
-                Background = code.Background,
-                BorderStrokePt = code.BorderStrokePt,
-                BorderColor = code.BorderColor,
-                AccentBorderLeftPt = code.AccentBorderLeftPt,
-                AccentColor = code.AccentColor,
-                TextColor = code.TextColor,
-            };
-            blocks.Add(new PlacedBlock(slice, y, height));
-            y += height + document.Typography.ParagraphSpacingPt;
-            index += take;
-            lineNumber += take;
-
-            if (index < lines.Count)
-                flush();
-        }
     }
 
     static float MeasureTextBox(TextBoxBlock box, Typography typography, ITextMeasurer measurer, float width)
@@ -708,7 +206,7 @@ public static class DocumentPaginator
         return code.PaddingPt * 2f + System.Math.Max(1, lines.Count) * lineStep;
     }
 
-    static float MeasureBlock(IBlock block, PagedDocument document, ITextMeasurer measurer, float width)
+    internal static float MeasureBlock(IBlock block, PagedDocument document, ITextMeasurer measurer, float width)
     {
         return block switch
         {
@@ -734,26 +232,31 @@ public static class DocumentPaginator
 
         var gap = System.Math.Max(0f, columns.GapPt);
         var usable = System.Math.Max(0f, width - gap * (columns.Columns.Count - 1));
-        var colWidths = ResolveWidths(columns.Fractions, columns.Columns.Count, usable);
+        var colWidths = DocumentFractionWidths.Resolve(columns.Fractions, columns.Columns.Count, usable);
         float max = 0f;
         for (var i = 0; i < columns.Columns.Count; i++)
-        {
-            float h = 0f;
-            foreach (var child in columns.Columns[i])
-            {
-                h += MeasureBlock(child, document, measurer, colWidths[i]);
-                h += child is HeadingBlock heading
-                    ? (heading.Level == 1
-                        ? document.Typography.AfterLevel1SpacingPt
-                        : document.Typography.AfterHeadingSpacingPt)
-                    : document.Typography.ParagraphSpacingPt;
-            }
+            max = System.Math.Max(max, MeasureColumnStack(columns.Columns[i], colWidths[i], document, measurer));
+        return max;
+    }
 
-            if (h > max)
-                max = h;
+    static float MeasureColumnStack(
+        IReadOnlyList<IBlock> stack,
+        float columnWidth,
+        PagedDocument document,
+        ITextMeasurer measurer)
+    {
+        float height = 0f;
+        foreach (var child in stack)
+        {
+            height += MeasureBlock(child, document, measurer, columnWidth);
+            height += child is HeadingBlock heading
+                ? (heading.Level == 1
+                    ? document.Typography.AfterLevel1SpacingPt
+                    : document.Typography.AfterHeadingSpacingPt)
+                : document.Typography.ParagraphSpacingPt;
         }
 
-        return max;
+        return height;
     }
 
     static float MeasureTable(TableBlock table, PagedDocument document, ITextMeasurer measurer, float width)
@@ -763,7 +266,7 @@ public static class DocumentPaginator
             return 0f;
         var padding = document.Typography.TableCellPaddingPt;
         var style = TableStyle(document.Typography);
-        var colWidths = ResolveWidths(table.ColumnWidths, columns, width);
+        var colWidths = DocumentFractionWidths.Resolve(table.ColumnWidths, columns, width);
         float total = 0f;
         if (table.ShowHeader && table.Headers.Count > 0)
             total += MeasureTableRow(table.Headers, columns, colWidths, padding, style, measurer);
@@ -772,7 +275,7 @@ public static class DocumentPaginator
         return total;
     }
 
-    static (bool ShowHeader, bool ShowFooter) ResolveBands(PagedDocument document, PageKind kind)
+    internal static (bool ShowHeader, bool ShowFooter) ResolveBands(PagedDocument document, PageKind kind)
     {
         var header = document.Header;
         var footer = document.Footer;
@@ -802,13 +305,13 @@ public static class DocumentPaginator
         return document.Setup.Trim.Height.Points - document.Setup.Margin.Vertical.Points - bands;
     }
 
-    static TextStyle BodyStyle(Typography t) =>
+    internal static TextStyle BodyStyle(Typography t) =>
         new(t.BodyFontFamily, t.BodyFontSizePt, t.LineHeight);
 
-    static TextStyle TableStyle(Typography t) =>
+    internal static TextStyle TableStyle(Typography t) =>
         new(t.BodyFontFamily, t.EffectiveTableFontSizePt, t.LineHeight);
 
-    static TextStyle HeadingStyle(Typography t, int level) =>
+    internal static TextStyle HeadingStyle(Typography t, int level) =>
         level switch
         {
             1 => new TextStyle(t.BodyFontFamily, t.H1SizePt, t.LineHeight, Bold: true),

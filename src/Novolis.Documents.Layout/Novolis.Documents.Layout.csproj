@@ -9,4 +9,7 @@
     <LibraryReference Include="Novolis.Math.Measure" />
     <ProjectReference Include="..\Novolis.Documents\Novolis.Documents.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Novolis.Documents.Skia" />
+  </ItemGroup>
 </Project>

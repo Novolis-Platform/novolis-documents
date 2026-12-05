@@ -59,41 +59,8 @@ public static class DocumentPdf
     }
 
     /// <summary>Generates PDF bytes.</summary>
-    public static byte[] ToBytes(PagedDocument document, DocumentPdfOptions? options = null)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        options ??= new DocumentPdfOptions();
-
-        using var typeface = LoadTypeface(options.BodyFontPath, bold: false);
-        using var boldTypeface = LoadTypeface(options.BoldFontPath ?? options.BodyFontPath, bold: true);
-        using var monoTypeface = LoadMonoTypeface(document.Typography.CodeFontFamily);
-        var measurer = new SkiaTextMeasurer(
-            typeface, boldTypeface, monoTypeface, document.Typography.CodeFontFamily);
-        var plan = DocumentPaginator.Paginate(document, measurer);
-        var pdfDocument = options.Outlines is { Count: > 0 } custom
-            ? PdfDocument.From(document.Meta, plan, custom)
-            : PdfDocument.From(document.Meta, plan);
-
-        using var stream = new MemoryStream();
-        using (var pdf = SKDocument.CreatePdf(stream))
-        {
-            ArgumentNullException.ThrowIfNull(pdf);
-            var width = document.Setup.Trim.Width.Points;
-            var height = document.Setup.Trim.Height.Points;
-
-            var pageCount = pdfDocument.Plan.Pages.Count;
-            foreach (var page in pdfDocument.Plan.Pages)
-            {
-                using var canvas = pdf.BeginPage(width, height);
-                DrawPage(canvas, document, page, pageCount, typeface, boldTypeface, monoTypeface, measurer);
-                pdf.EndPage();
-            }
-
-            pdf.Close();
-        }
-
-        return PdfOutlineWriter.Append(stream.ToArray(), pdfDocument);
-    }
+    public static byte[] ToBytes(PagedDocument document, DocumentPdfOptions? options = null) =>
+        SkiaPagedPdfEmitter.ToBytes(document, options);
 
     /// <summary>Paginates with the same measurer used for PDF output.</summary>
     public static PagePlan Layout(PagedDocument document, DocumentPdfOptions? options = null)
@@ -108,7 +75,7 @@ public static class DocumentPdf
             new SkiaTextMeasurer(typeface, boldTypeface, monoTypeface, document.Typography.CodeFontFamily));
     }
 
-    static void DrawPage(
+    internal static void DrawPage(
         SKCanvas canvas,
         PagedDocument document,
         PageSlice page,
@@ -204,7 +171,7 @@ public static class DocumentPdf
         _ => (pages & WatermarkPages.Body) != 0,
     };
 
-    static void DrawBlock(
+    internal static void DrawBlock(
         SKCanvas canvas,
         PagedDocument document,
         IBlock block,
@@ -233,10 +200,10 @@ public static class DocumentPdf
                     document.Typography.LineHeight, x, y, width);
                 break;
             case TableBlock table:
-                DrawTable(canvas, document, table, typeface, boldTypeface, x, y, width);
+                SkiaPagedTablePainter.Draw(canvas, document, table, typeface, boldTypeface, x, y, width);
                 break;
             case TextBoxBlock textBox:
-                DrawTextBox(
+                SkiaPagedTextBoxPainter.Draw(
                     canvas,
                     textBox,
                     textBox.UseMonospaceFont ? monoTypeface : typeface,
@@ -245,13 +212,13 @@ public static class DocumentPdf
                     width);
                 break;
             case CodeBlock code:
-                DrawCode(canvas, code, monoTypeface, x, y, width);
+                SkiaPagedCodePainter.Draw(canvas, code, monoTypeface, x, y, width);
                 break;
             case ImageBlock image:
                 DrawImage(canvas, image, x, y);
                 break;
             case ColumnsBlock columns:
-                DrawColumns(canvas, document, columns, typeface, boldTypeface, monoTypeface, measurer, x, y, width);
+                SkiaPagedColumnsPainter.Draw(canvas, document, columns, typeface, boldTypeface, monoTypeface, measurer, x, y, width);
                 break;
             case SceneBreakBlock s:
                 DrawCenteredText(canvas, s.Ornament, typeface, document.Typography.SceneBreakSizePt,
@@ -260,123 +227,6 @@ public static class DocumentPdf
             case LineBreakBlock or PageBreakBlock or BlankPageBlock or CoverBlock or TocBlock:
                 break;
         }
-    }
-
-    static void DrawColumns(
-        SKCanvas canvas,
-        PagedDocument document,
-        ColumnsBlock columns,
-        SKTypeface typeface,
-        SKTypeface boldTypeface,
-        SKTypeface monoTypeface,
-        SkiaTextMeasurer measurer,
-        float x,
-        float y,
-        float width)
-    {
-        if (columns.Columns.Count == 0)
-            return;
-
-        var gap = System.Math.Max(0f, columns.GapPt);
-        var usable = System.Math.Max(0f, width - gap * (columns.Columns.Count - 1));
-        var fractions = columns.Fractions;
-        var colWidths = new float[columns.Columns.Count];
-        if (fractions is null || fractions.Count != columns.Columns.Count)
-        {
-            var equal = usable / columns.Columns.Count;
-            for (var i = 0; i < colWidths.Length; i++)
-                colWidths[i] = equal;
-        }
-        else
-        {
-            float sum = 0f;
-            for (var i = 0; i < fractions.Count; i++)
-                sum += System.Math.Max(0f, fractions[i]);
-            if (sum <= 0f)
-                sum = 1f;
-            for (var i = 0; i < colWidths.Length; i++)
-                colWidths[i] = usable * System.Math.Max(0f, fractions[i]) / sum;
-        }
-
-        float cx = x;
-        for (var i = 0; i < columns.Columns.Count; i++)
-        {
-            float cy = y;
-            foreach (var child in columns.Columns[i])
-            {
-                DrawBlock(canvas, document, child, typeface, boldTypeface, monoTypeface, measurer, cx, cy, colWidths[i]);
-                var h = child switch
-                {
-                    ImageBlock img => img.HeightPt,
-                    HeadingBlock heading => measurer.MeasureHeight(heading.Text, colWidths[i],
-                        new TextStyle(document.Typography.BodyFontFamily,
-                            heading.Level switch
-                            {
-                                1 => document.Typography.H1SizePt,
-                                2 => document.Typography.H2SizePt,
-                                3 => document.Typography.H3SizePt,
-                                _ => document.Typography.H4SizePt,
-                            },
-                            document.Typography.LineHeight,
-                            Bold: true)),
-                    ParagraphBlock p => measurer.MeasureHeight(p.Text, colWidths[i],
-                        new TextStyle(document.Typography.BodyFontFamily, document.Typography.BodyFontSizePt,
-                            document.Typography.LineHeight)),
-                    TableBlock t => MeasureDrawnTable(document, t, colWidths[i], measurer),
-                    _ => document.Typography.BodyFontSizePt,
-                };
-                cy += h + (child is HeadingBlock hb
-                    ? (hb.Level == 1
-                        ? document.Typography.AfterLevel1SpacingPt
-                        : document.Typography.AfterHeadingSpacingPt)
-                    : document.Typography.ParagraphSpacingPt);
-            }
-
-            cx += colWidths[i] + gap;
-        }
-    }
-
-    static float MeasureDrawnTable(
-        PagedDocument document,
-        TableBlock table,
-        float width,
-        SkiaTextMeasurer measurer)
-    {
-        var columns = table.Headers.Count;
-        foreach (var row in table.Rows)
-            columns = System.Math.Max(columns, row.Count);
-        if (columns <= 0)
-            return 0f;
-
-        var padding = document.Typography.TableCellPaddingPt;
-        var style = new TextStyle(document.Typography.BodyFontFamily, document.Typography.EffectiveTableFontSizePt,
-            document.Typography.LineHeight);
-        var colWidths = ResolveColumnWidths(table.ColumnWidths, columns, width);
-        float total = 0f;
-        if (table.ShowHeader && table.Headers.Count > 0)
-            total += MeasureDrawnRow(table.Headers, columns, colWidths, padding, style, measurer);
-        foreach (var row in table.Rows)
-            total += MeasureDrawnRow(row, columns, colWidths, padding, style, measurer);
-        return total;
-    }
-
-    static float MeasureDrawnRow(
-        IReadOnlyList<string> cells,
-        int columns,
-        float[] colWidths,
-        float padding,
-        TextStyle style,
-        SkiaTextMeasurer measurer)
-    {
-        float max = style.FontSizePt * style.LineHeight;
-        for (var c = 0; c < columns; c++)
-        {
-            var text = c < cells.Count ? cells[c] : string.Empty;
-            var tw = System.Math.Max(8f, colWidths[c] - padding * 2f);
-            max = System.Math.Max(max, measurer.MeasureHeight(text, tw, style));
-        }
-
-        return max + padding * 2f;
     }
 
     static void DrawImage(SKCanvas canvas, ImageBlock image, float x, float y)
@@ -431,346 +281,6 @@ public static class DocumentPdf
         canvas.Scale(scale);
         canvas.DrawPicture(svg.Picture);
         canvas.Restore();
-    }
-
-    static void DrawCode(
-        SKCanvas canvas,
-        CodeBlock code,
-        SKTypeface monoTypeface,
-        float x,
-        float y,
-        float width)
-    {
-        var pad = System.Math.Max(0f, code.PaddingPt);
-        var fontSize = System.Math.Max(6f, code.FontSizePt);
-        var lineStep = fontSize * System.Math.Max(1f, code.LineHeight);
-        var lines = code.ResolveLines();
-        var height = pad * 2f + System.Math.Max(1, lines.Count) * lineStep;
-
-        if (code.Background is { } bg)
-        {
-            using var fill = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(bg.R, bg.G, bg.B),
-                Style = SKPaintStyle.Fill,
-            };
-            canvas.DrawRect(x, y, width, height, fill);
-        }
-
-        if (code.BorderStrokePt > 0f)
-        {
-            var bc = code.BorderColor;
-            using var border = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(bc.R, bc.G, bc.B),
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = code.BorderStrokePt,
-            };
-            canvas.DrawRect(x, y, width, height, border);
-        }
-
-        if (code.AccentBorderLeftPt > 0f)
-        {
-            var ac = code.AccentColor;
-            using var accent = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(ac.R, ac.G, ac.B),
-                Style = SKPaintStyle.Fill,
-            };
-            canvas.DrawRect(x, y, code.AccentBorderLeftPt, height, accent);
-        }
-
-        using var font = new SKFont(monoTypeface, fontSize);
-        var gutter = 0f;
-        if (code.ShowLineNumbers)
-        {
-            var lastNum = code.FirstLineNumber + System.Math.Max(0, lines.Count - 1);
-            var digits = System.Math.Max(2, lastNum.ToString().Length);
-            gutter = font.MeasureText(new string('0', digits)) + 8f;
-        }
-
-        var textLeft = x + pad + gutter;
-        canvas.Save();
-        canvas.ClipRect(new SKRect(x, y, x + width, y + height));
-
-        var ty = y + pad + fontSize;
-        var lineNo = code.FirstLineNumber;
-        foreach (var line in lines)
-        {
-            if (code.ShowLineNumbers)
-            {
-                var ln = code.LineNumberColor;
-                using var lnPaint = new SKPaint
-                {
-                    IsAntialias = true,
-                    Color = new SKColor(ln.R, ln.G, ln.B),
-                };
-                var label = lineNo.ToString();
-                var labelW = font.MeasureText(label);
-                canvas.DrawText(label, textLeft - 6f - labelW, ty, SKTextAlign.Left, font, lnPaint);
-            }
-
-            var tx = textLeft;
-            foreach (var span in line.Spans)
-            {
-                if (string.IsNullOrEmpty(span.Text))
-                    continue;
-                var ink = span.Color ?? code.TextColor;
-                using var paint = new SKPaint
-                {
-                    IsAntialias = true,
-                    Color = new SKColor(ink.R, ink.G, ink.B),
-                };
-                canvas.DrawText(span.Text, tx, ty, SKTextAlign.Left, font, paint);
-                tx += font.MeasureText(span.Text);
-            }
-
-            ty += lineStep;
-            lineNo++;
-        }
-
-        canvas.Restore();
-    }
-
-    static void DrawTextBox(
-        SKCanvas canvas,
-        TextBoxBlock box,
-        SKTypeface typeface,
-        float x,
-        float y,
-        float width)
-    {
-        var pad = System.Math.Max(0f, box.PaddingPt);
-        var fontSize = System.Math.Max(6f, box.FontSizePt);
-        var lineStep = fontSize * System.Math.Max(1f, box.LineHeight);
-        var gap = System.Math.Max(0f, box.LineGapPt);
-        var lines = box.Lines.Count == 0 ? (IReadOnlyList<string>)[string.Empty] : box.Lines;
-        var textWidth = System.Math.Max(8f, width - pad * 2f);
-
-        using var font = new SKFont(typeface, fontSize);
-        float contentH = 0f;
-        var wrapped = new List<IReadOnlyList<string>>(lines.Count);
-        foreach (var line in lines)
-        {
-            var parts = WrapLines(line, font, textWidth);
-            wrapped.Add(parts);
-            contentH += parts.Count * lineStep + gap;
-        }
-
-        var height = pad * 2f + contentH;
-
-        if (box.Background is { } bg)
-        {
-            using var fill = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(bg.R, bg.G, bg.B),
-                Style = SKPaintStyle.Fill,
-            };
-            canvas.DrawRect(x, y, width, height, fill);
-        }
-
-        if (box.BorderStrokePt > 0f)
-        {
-            var bc = box.BorderColor;
-            using var border = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(bc.R, bc.G, bc.B),
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = box.BorderStrokePt,
-            };
-            canvas.DrawRect(x, y, width, height, border);
-        }
-
-        if (box.AccentBorderLeftPt > 0f)
-        {
-            var ac = box.AccentColor;
-            using var accent = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(ac.R, ac.G, ac.B),
-                Style = SKPaintStyle.Fill,
-            };
-            canvas.DrawRect(x, y, box.AccentBorderLeftPt, height, accent);
-        }
-
-        var ink = box.TextColor;
-        using var paint = new SKPaint
-        {
-            IsAntialias = true,
-            Color = new SKColor(ink.R, ink.G, ink.B),
-        };
-
-        var ty = y + pad + fontSize;
-        foreach (var parts in wrapped)
-        {
-            foreach (var part in parts)
-            {
-                canvas.DrawText(part, x + pad, ty, SKTextAlign.Left, font, paint);
-                ty += lineStep;
-            }
-
-            ty += gap;
-        }
-    }
-
-    static void DrawTable(
-        SKCanvas canvas,
-        PagedDocument document,
-        TableBlock table,
-        SKTypeface typeface,
-        SKTypeface boldTypeface,
-        float x,
-        float y,
-        float width)
-    {
-        var columns = table.Headers.Count;
-        foreach (var row in table.Rows)
-            columns = System.Math.Max(columns, row.Count);
-        if (columns <= 0)
-            return;
-
-        var typography = document.Typography;
-        var padding = typography.TableCellPaddingPt;
-        var fontSize = typography.EffectiveTableFontSizePt;
-        var lineHeight = typography.LineHeight;
-        var colWidths = ResolveColumnWidths(table.ColumnWidths, columns, width);
-        var aligns = table.ColumnAlignments;
-        var yy = y;
-        var tableBottom = y;
-
-        using var paint = new SKPaint { IsAntialias = true, Color = SKColors.Black };
-        using var rule = new SKPaint
-        {
-            IsAntialias = true,
-            Color = new SKColor(0x33, 0x33, 0x33),
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = typography.TableRuleStrokePt,
-        };
-        using var headerFill = new SKPaint
-        {
-            IsAntialias = true,
-            Color = new SKColor(0xEF, 0xF1, 0xF4),
-            Style = SKPaintStyle.Fill,
-        };
-        using var bodyFont = new SKFont(typeface, fontSize);
-        using var headerFont = new SKFont(boldTypeface, fontSize);
-
-        CellAlign AlignAt(int c) =>
-            aligns is { Count: > 0 } && c < aligns.Count ? aligns[c] : CellAlign.Left;
-
-        SKTextAlign SkAlign(CellAlign a) => a switch
-        {
-            CellAlign.Center => SKTextAlign.Center,
-            CellAlign.Right => SKTextAlign.Right,
-            _ => SKTextAlign.Left,
-        };
-
-        float TextX(float cellX, float colW, CellAlign align) => align switch
-        {
-            CellAlign.Center => cellX + colW / 2f,
-            CellAlign.Right => cellX + colW - padding,
-            _ => cellX + padding,
-        };
-
-        void DrawRow(IReadOnlyList<string> cells, SKFont font, bool header)
-        {
-            float rowH = fontSize * lineHeight;
-            for (var c = 0; c < columns; c++)
-            {
-                var text = c < cells.Count ? cells[c] : string.Empty;
-                var textWidth = System.Math.Max(8f, colWidths[c] - padding * 2f);
-                var lines = WrapLines(text, font, textWidth);
-                rowH = System.Math.Max(rowH, lines.Count * fontSize * lineHeight);
-            }
-
-            rowH += padding * 2f;
-            var cellY = yy;
-
-            if (header && table.HeaderBackground)
-                canvas.DrawRect(x, cellY, width, rowH, headerFill);
-
-            if (table.RuleStyle == TableRuleStyle.Grid)
-            {
-                float cellX = x;
-                for (var c = 0; c < columns; c++)
-                {
-                    canvas.DrawRect(cellX, cellY, colWidths[c], rowH, rule);
-                    cellX += colWidths[c];
-                }
-            }
-
-            float textCellX = x;
-            for (var c = 0; c < columns; c++)
-            {
-                var text = c < cells.Count ? cells[c] : string.Empty;
-                var colW = colWidths[c];
-                var align = AlignAt(c);
-                var textWidth = System.Math.Max(8f, colW - padding * 2f);
-                var lines = WrapLines(text, font, textWidth);
-                var ty = cellY + padding + fontSize;
-                var tx = TextX(textCellX, colW, align);
-                var skAlign = SkAlign(align);
-                foreach (var line in lines)
-                {
-                    canvas.DrawText(line, tx, ty, skAlign, font, paint);
-                    ty += fontSize * lineHeight;
-                }
-
-                textCellX += colW;
-            }
-
-            yy += rowH;
-            tableBottom = yy;
-
-            if (table.RuleStyle == TableRuleStyle.Horizontal)
-                canvas.DrawLine(x, yy, x + width, yy, rule);
-        }
-
-        if (table.RuleStyle == TableRuleStyle.Horizontal)
-            canvas.DrawLine(x, y, x + width, y, rule);
-
-        if (table.ShowHeader && table.Headers.Count > 0)
-            DrawRow(table.Headers, headerFont, header: true);
-
-        foreach (var row in table.Rows)
-            DrawRow(row, bodyFont, header: false);
-
-        _ = tableBottom;
-    }
-
-    static float[] ResolveColumnWidths(IReadOnlyList<float>? fractions, int count, float totalWidth)
-    {
-        var widths = new float[count];
-        if (count <= 0)
-            return widths;
-
-        if (fractions is null || fractions.Count != count)
-        {
-            var equal = totalWidth / count;
-            for (var i = 0; i < count; i++)
-                widths[i] = equal;
-            return widths;
-        }
-
-        float sum = 0f;
-        for (var i = 0; i < count; i++)
-            sum += System.Math.Max(0f, fractions[i]);
-        if (sum <= 0f)
-        {
-            var equal = totalWidth / count;
-            for (var i = 0; i < count; i++)
-                widths[i] = equal;
-            return widths;
-        }
-
-        for (var i = 0; i < count; i++)
-            widths[i] = totalWidth * System.Math.Max(0f, fractions[i]) / sum;
-        return widths;
     }
 
     static void DrawWrappedText(

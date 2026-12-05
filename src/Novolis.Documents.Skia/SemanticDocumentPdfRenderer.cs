@@ -12,97 +12,14 @@ internal static class SemanticDocumentPdfRenderer
     const string RegularFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Regular.ttf";
     const string BoldFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Bold.ttf";
 
-    public static byte[] ToBytes(Document document, DocumentPdfOptions? options)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        options ??= new DocumentPdfOptions();
-
-        using var typeface = LoadTypeface(options.BodyFontPath, bold: false);
-        using var boldTypeface = LoadTypeface(options.BoldFontPath ?? options.BodyFontPath, bold: true);
-        using var monoTypeface = LoadMonoTypeface(document.Typography.CodeFontFamily);
-        var measurer = new SkiaTextMeasurer(
-            typeface,
-            boldTypeface,
-            monoTypeface,
-            document.Typography.CodeFontFamily);
-        var plan = SectionPaginator.Paginate(document, measurer);
-        var pdfDocument = options.Outlines is { Count: > 0 } custom
-            ? PdfDocument.From(document.Meta, plan, custom)
-            : PdfDocument.From(document.Meta, plan);
-
-        using var stream = new MemoryStream();
-        using (var pdf = SKDocument.CreatePdf(stream))
-        {
-            ArgumentNullException.ThrowIfNull(pdf);
-            var width = document.Setup.Trim.Width.Points;
-            var height = document.Setup.Trim.Height.Points;
-            foreach (var page in plan.Pages)
-            {
-                using var canvas = pdf.BeginPage(width, height);
-                DrawPage(
-                    canvas,
-                    document,
-                    page,
-                    plan.Pages.Count,
-                    typeface,
-                    boldTypeface,
-                    monoTypeface,
-                    measurer);
-                pdf.EndPage();
-            }
-
-            pdf.Close();
-        }
-
-        return PdfOutlineWriter.Append(stream.ToArray(), pdfDocument);
-    }
+    public static byte[] ToBytes(Document document, DocumentPdfOptions? options) =>
+        SkiaSemanticPdfEmitter.ToBytes(document, options);
 
     /// <summary>Renders each planned page to a PNG using the same painter as the PDF.</summary>
-    public static IReadOnlyList<byte[]> ToPagePngs(Document document, DocumentPdfOptions? options)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        options ??= new DocumentPdfOptions();
+    public static IReadOnlyList<byte[]> ToPagePngs(Document document, DocumentPdfOptions? options) =>
+        SkiaSemanticPagePngExporter.Export(document, options);
 
-        using var typeface = LoadTypeface(options.BodyFontPath, bold: false);
-        using var boldTypeface = LoadTypeface(options.BoldFontPath ?? options.BodyFontPath, bold: true);
-        using var monoTypeface = LoadMonoTypeface(document.Typography.CodeFontFamily);
-        var measurer = new SkiaTextMeasurer(
-            typeface,
-            boldTypeface,
-            monoTypeface,
-            document.Typography.CodeFontFamily);
-        var plan = SectionPaginator.Paginate(document, measurer);
-        var width = document.Setup.Trim.Width.Points;
-        var height = document.Setup.Trim.Height.Points;
-        const float scale = 2f;
-        var pages = new List<byte[]>(plan.Pages.Count);
-        foreach (var page in plan.Pages)
-        {
-            var pxW = System.Math.Max(1, (int)System.Math.Ceiling(width * scale));
-            var pxH = System.Math.Max(1, (int)System.Math.Ceiling(height * scale));
-            using var bitmap = new SKBitmap(pxW, pxH, SKColorType.Rgba8888, SKAlphaType.Premul);
-            using var canvas = new SKCanvas(bitmap);
-            canvas.Scale(scale);
-            DrawPage(
-                canvas,
-                document,
-                page,
-                plan.Pages.Count,
-                typeface,
-                boldTypeface,
-                monoTypeface,
-                measurer);
-            canvas.Flush();
-            using var image = SKImage.FromBitmap(bitmap);
-            using var data = image.Encode(SKEncodedImageFormat.Png, 100)
-                ?? throw new InvalidOperationException("Page PNG encode failed.");
-            pages.Add(data.ToArray());
-        }
-
-        return pages;
-    }
-
-    static void DrawPage(
+    internal static void DrawPage(
         SKCanvas canvas,
         Document document,
         PageSlice page,
@@ -219,7 +136,7 @@ internal static class SemanticDocumentPdfRenderer
                     width);
                 break;
             case TableFragment table:
-                DrawTable(
+                SkiaSemanticTablePainter.Draw(
                     canvas,
                     document,
                     table,
@@ -288,154 +205,11 @@ internal static class SemanticDocumentPdfRenderer
         SkiaTextMeasurer measurer,
         float x,
         float y,
-        float width)
-    {
-        switch (content)
-        {
-            case Text text:
-                DrawWrappedText(
-                    canvas,
-                    text.Value,
-                    ResolveTypeface(typeface, boldTypeface, text.Style?.Bold ?? false),
-                    text.Style?.FontSizePt ?? document.Typography.BodyFontSizePt,
-                    document.Typography.LineHeight,
-                    x,
-                    y,
-                    width,
-                    text.Style?.Color ?? document.Theme.TextColor);
-                break;
-            case Number number:
-                DrawWrappedText(
-                    canvas,
-                    FormatNumber(number),
-                    typeface,
-                    document.Typography.BodyFontSizePt,
-                    document.Typography.LineHeight,
-                    x,
-                    y,
-                    width,
-                    document.Theme.TextColor);
-                break;
-            case Heading heading:
-                DrawWrappedText(
-                    canvas,
-                    heading.Value,
-                    boldTypeface,
-                    HeadingSize(document, heading),
-                    document.Typography.LineHeight,
-                    x,
-                    y,
-                    width,
-                    heading.Style?.Color ?? document.Theme.TextColor);
-                break;
-            case Image image:
-                DrawImage(canvas, image, x, y);
-                break;
-            case Rule rule:
-                using (var paint = new SKPaint
-                {
-                    IsAntialias = true,
-                    Color = ToColor(rule.Color),
-                    StrokeWidth = rule.StrokeWidthPt,
-                })
-                {
-                    canvas.DrawLine(x, y + 0.5f, x + width, y + 0.5f, paint);
-                }
+        float width) =>
+        SkiaSemanticContentPainter.Draw(
+            canvas, document, content, typeface, boldTypeface, monoTypeface, measurer, x, y, width);
 
-                break;
-            case TableSection table:
-                DrawTable(
-                    canvas,
-                    document,
-                    new TableFragment(
-                        table,
-                        table.Rows,
-                        table.Options.ShowHeader ? table.Options.Header : null,
-                        MeasureTable(document, table, width, measurer),
-                        isContinuation: false,
-                        hasRepeatedHeader: false,
-                        columnWidths: ResolveWidths(table, width, document, measurer),
-                        footer: table.Options.Footer),
-                    typeface,
-                    boldTypeface,
-                    measurer,
-                    x,
-                    y,
-                    width);
-                break;
-            case Spacer:
-                break;
-            case KeyValue pair:
-                DrawWrappedText(
-                    canvas,
-                    pair.Key,
-                    boldTypeface,
-                    document.Typography.BodyFontSizePt,
-                    document.Typography.LineHeight,
-                    x,
-                    y,
-                    width * 0.35f,
-                    document.Theme.TextColor);
-                DrawContent(
-                    canvas,
-                    document,
-                    pair.Value,
-                    typeface,
-                    boldTypeface,
-                    monoTypeface,
-                    measurer,
-                    x + width * 0.35f,
-                    y,
-                    width * 0.65f);
-                break;
-            case Code code:
-                DrawCode(
-                    canvas,
-                    document,
-                    code,
-                    monoTypeface,
-                    x,
-                    y,
-                    width);
-                break;
-            case ColumnsSection columns:
-                DrawColumns(
-                    canvas,
-                    document,
-                    columns,
-                    null,
-                    typeface,
-                    boldTypeface,
-                    monoTypeface,
-                    measurer,
-                    x,
-                    y,
-                    width);
-                break;
-            case IContainer container:
-                var cy = y;
-                foreach (var nested in container.Contents)
-                {
-                    DrawContent(
-                        canvas,
-                        document,
-                        nested,
-                        typeface,
-                        boldTypeface,
-                        monoTypeface,
-                        measurer,
-                        x,
-                        cy,
-                        width);
-                    cy += MeasureContent(document, nested, width, measurer)
-                        + document.Typography.ParagraphSpacingPt;
-                }
-
-                break;
-        }
-    }
-
-    static void DrawColumns(
+    internal static void DrawColumns(
         SKCanvas canvas,
         Document document,
         ColumnsSection columns,
@@ -476,116 +250,6 @@ internal static class SemanticDocumentPdfRenderer
             }
 
             cx += widths[i] + columns.GapPt;
-        }
-    }
-
-    static void DrawTable(
-        SKCanvas canvas,
-        Document document,
-        TableFragment fragment,
-        SKTypeface typeface,
-        SKTypeface boldTypeface,
-        SkiaTextMeasurer measurer,
-        float x,
-        float y,
-        float width)
-    {
-        var table = fragment.Table;
-        var widths = fragment.ColumnWidths.Count == table.Columns.Count
-            ? fragment.ColumnWidths.ToArray()
-            : ResolveWidths(table, width, document, measurer);
-        if (widths is null)
-            return;
-
-        var padding = table.Options.CellPaddingPt;
-        var yy = y + table.Layout.SpaceBefore;
-        using var rule = new SKPaint
-        {
-            IsAntialias = true,
-            Color = ToColor(document.Theme.TableRuleColor),
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = document.Typography.TableRuleStrokePt,
-        };
-        using var headerFill = new SKPaint
-        {
-            IsAntialias = true,
-            Color = ToColor(document.Theme.TableHeaderBackground),
-            Style = SKPaintStyle.Fill,
-        };
-        using var bodyFont = new SKFont(
-            typeface,
-            document.Typography.EffectiveTableFontSizePt);
-        using var headerFont = new SKFont(
-            boldTypeface,
-            document.Typography.EffectiveTableFontSizePt);
-
-        if (fragment.Header is { } header)
-            DrawRow(header, headerFont, header: true);
-        foreach (var row in fragment.Rows)
-            DrawRow(row, bodyFont, header: false);
-        if (fragment.Footer is { } footer)
-            DrawRow(footer, bodyFont, header: false);
-
-        void DrawRow(TableRow row, SKFont font, bool header)
-        {
-            var rowHeight = MeasureRow(document, row, widths, padding, measurer);
-            if (header && table.Options.HeaderBackground)
-                canvas.DrawRect(x, yy, width, rowHeight, headerFill);
-
-            var cellX = x;
-            for (var i = 0; i < widths.Length; i++)
-            {
-                var cell = i < row.Cells.Count ? row.Cells[i] : new TableCell(string.Empty);
-                if (table.Options.RuleStyle == TableRuleStyle.Grid)
-                    canvas.DrawRect(cellX, yy, widths[i], rowHeight, rule);
-                var text = string.Join(
-                    " ",
-                    cell.Contents.Select(static content => content switch
-                    {
-                        Text value => value.Value,
-                        Number value => FormatNumber(value),
-                        Heading value => value.Value,
-                        _ => string.Empty,
-                    }).Where(static value => !string.IsNullOrEmpty(value)));
-                var lines = measurer.WrapLines(
-                    text,
-                    System.Math.Max(8f, widths[i] - padding * 2f),
-                    new TextStyle(
-                        document.Typography.BodyFontFamily,
-                        document.Typography.EffectiveTableFontSizePt,
-                        document.Typography.LineHeight,
-                        header));
-                var align = table.Columns[i].Alignment;
-                var textAlign = align switch
-                {
-                    HorizontalAlignment.Center => SKTextAlign.Center,
-                    HorizontalAlignment.Right => SKTextAlign.Right,
-                    _ => SKTextAlign.Left,
-                };
-                var tx = align switch
-                {
-                    HorizontalAlignment.Center => cellX + widths[i] / 2f,
-                    HorizontalAlignment.Right => cellX + widths[i] - padding,
-                    _ => cellX + padding,
-                };
-                using var paint = new SKPaint
-                {
-                    IsAntialias = true,
-                    Color = ToColor(document.Theme.TextColor),
-                };
-                var ty = yy + padding + font.Size;
-                foreach (var line in lines)
-                {
-                    canvas.DrawText(line, tx, ty, textAlign, font, paint);
-                    ty += font.Size * document.Typography.LineHeight;
-                }
-
-                cellX += widths[i];
-            }
-
-            yy += rowHeight;
-            if (table.Options.RuleStyle == TableRuleStyle.Horizontal)
-                canvas.DrawLine(x, yy, x + width, yy, rule);
         }
     }
 
@@ -660,7 +324,7 @@ internal static class SemanticDocumentPdfRenderer
         return height;
     }
 
-    static float MeasureContent(
+    internal static float MeasureContent(
         Document document,
         IContent content,
         float width,
@@ -716,7 +380,7 @@ internal static class SemanticDocumentPdfRenderer
             _ => document.Typography.BodyFontSizePt * document.Typography.LineHeight,
         };
 
-    static float MeasureTable(
+    internal static float MeasureTable(
         Document document,
         TableSection table,
         float width,
@@ -753,7 +417,7 @@ internal static class SemanticDocumentPdfRenderer
         return height;
     }
 
-    static float MeasureRow(
+    internal static float MeasureRow(
         Document document,
         TableRow row,
         IReadOnlyList<float> widths,
@@ -791,7 +455,7 @@ internal static class SemanticDocumentPdfRenderer
         return ResolveWidths(policies, contents, width, columns.GapPt, document, measurer);
     }
 
-    static float[]? ResolveWidths(
+    internal static float[]? ResolveTableWidths(
         TableSection table,
         float width,
         Document document,
@@ -815,103 +479,9 @@ internal static class SemanticDocumentPdfRenderer
         float gap,
         Document document,
         SkiaTextMeasurer measurer,
-        float autoPaddingPt = 0f)
-    {
-        if (policies.Count == 0)
-            return [];
-        var usable = totalWidth - gap * System.Math.Max(0, policies.Count - 1);
-        if (usable <= 0f)
-            return null;
-        var widths = new float[policies.Count];
-        var remaining = usable;
-        var weights = 0f;
-        var autos = new List<int>();
-        var weightedColumns = 0;
-        for (var i = 0; i < policies.Count; i++)
-        {
-            switch (policies[i])
-            {
-                case ColumnWidth.Fixed fixedWidth when fixedWidth.Points > 0f:
-                    widths[i] = fixedWidth.Points;
-                    remaining -= widths[i];
-                    break;
-                case ColumnWidth.Fixed:
-                    return null;
-                case ColumnWidth.Auto:
-                    autos.Add(i);
-                    break;
-                case ColumnWidth.Weight weight when weight.Value > 0f:
-                    weights += weight.Value;
-                    weightedColumns++;
-                    break;
-                default:
-                    return null;
-            }
-        }
-
-        if (remaining < -0.01f)
-            return null;
-        remaining = System.Math.Max(0f, remaining);
-        if (autos.Count > 0)
-        {
-            var autoBudget = weights > 0f
-                ? remaining - weightedColumns * 0.01f
-                : remaining;
-            if (autoBudget <= 0f)
-                return null;
-
-            var desired = new float[autos.Count];
-            var desiredTotal = 0f;
-            for (var autoIndex = 0; autoIndex < autos.Count; autoIndex++)
-            {
-                var policyIndex = autos[autoIndex];
-                var natural = document.Typography.BodyFontSizePt;
-                foreach (var item in contents.ElementAtOrDefault(policyIndex) ?? [])
-                    natural = System.Math.Max(
-                        natural,
-                        MeasureNaturalWidth(document, item, measurer));
-                desired[autoIndex] = natural + autoPaddingPt;
-                desiredTotal += desired[autoIndex];
-            }
-
-            var scale = desiredTotal > autoBudget
-                ? autoBudget / desiredTotal
-                : 1f;
-            for (var autoIndex = 0; autoIndex < autos.Count; autoIndex++)
-            {
-                var policyIndex = autos[autoIndex];
-                widths[policyIndex] = System.Math.Max(0.01f, desired[autoIndex] * scale);
-                remaining -= widths[policyIndex];
-            }
-        }
-
-        if (remaining < -0.01f)
-            return null;
-        remaining = System.Math.Max(0f, remaining);
-        if (weights > 0f)
-        {
-            for (var i = 0; i < policies.Count; i++)
-            {
-                if (policies[i] is ColumnWidth.Weight weight)
-                    widths[i] = remaining * weight.Value / weights;
-            }
-        }
-        else
-        {
-            var empty = widths.Count(static value => value <= 0f);
-            if (empty > 0)
-            {
-                var each = remaining / empty;
-                for (var i = 0; i < widths.Length; i++)
-                {
-                    if (widths[i] <= 0f)
-                        widths[i] = each;
-                }
-            }
-        }
-
-        return widths.All(static value => value > 0f) ? widths : null;
-    }
+        float autoPaddingPt = 0f) =>
+        SkiaSemanticColumnWidthResolver.Resolve(
+            policies, contents, totalWidth, gap, document, measurer, autoPaddingPt, MeasureNaturalWidth);
 
     static IReadOnlyList<IReadOnlyList<IContent>> TableContentsByColumn(TableSection table)
     {
@@ -987,7 +557,7 @@ internal static class SemanticDocumentPdfRenderer
             _ => document.Typography.BodyFontSizePt,
         };
 
-    static void DrawCode(
+    internal static void DrawCode(
         SKCanvas canvas,
         Document document,
         Code code,
@@ -1021,7 +591,7 @@ internal static class SemanticDocumentPdfRenderer
         }
     }
 
-    static void DrawImage(SKCanvas canvas, Image image, float x, float y)
+    internal static void DrawImage(SKCanvas canvas, Image image, float x, float y)
     {
         byte[]? bytes = image.Source switch
         {
@@ -1073,7 +643,7 @@ internal static class SemanticDocumentPdfRenderer
         canvas.Restore();
     }
 
-    static void DrawWrappedText(
+    internal static void DrawWrappedText(
         SKCanvas canvas,
         string text,
         SKTypeface typeface,
@@ -1191,7 +761,7 @@ internal static class SemanticDocumentPdfRenderer
             .Replace("{rights}", meta.Rights ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 
-    static float HeadingSize(Document document, Heading heading) => heading.Style?.FontSizePt ?? heading.Level switch
+    internal static float HeadingSize(Document document, Heading heading) => heading.Style?.FontSizePt ?? heading.Level switch
     {
         1 => document.Typography.H1SizePt,
         2 => document.Typography.H2SizePt,
@@ -1199,12 +769,12 @@ internal static class SemanticDocumentPdfRenderer
         _ => document.Typography.H4SizePt,
     };
 
-    static SKTypeface ResolveTypeface(SKTypeface regular, SKTypeface bold, bool isBold) =>
+    internal static SKTypeface ResolveTypeface(SKTypeface regular, SKTypeface bold, bool isBold) =>
         isBold ? bold : regular;
 
-    static SKColor ToColor(DocumentColor color) => new(color.R, color.G, color.B);
+    internal static SKColor ToColor(DocumentColor color) => new(color.R, color.G, color.B);
 
-    static string FormatNumber(Number number)
+    internal static string FormatNumber(Number number)
     {
         var value = number.Format.Style == NumberStyle.Percentage
             ? number.Value * 100m
