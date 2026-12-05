@@ -14,119 +14,20 @@ internal static class UblInvoiceDocumentMapper
     public static Document FromLean(InvoiceBase invoice, string? logoPath = null)
     {
         ArgumentNullException.ThrowIfNull(invoice);
+        var context = UblInvoiceLeanContextFactory.Create(invoice, logoPath);
+        var sections = UblSectionInvoiceComposer.BuildSections(invoice, context);
+        return CreateSemanticDocument(context, sections);
+    }
 
-        var currency = invoice.DocumentCurrencyCode?.Value
-            ?? invoice.LegalMonetaryTotal.PayableAmount.currencyID
-            ?? "EUR";
-        var invoiceId = invoice.ID.Value;
-        var isCreditNote = string.Equals(
-            invoice.InvoiceTypeCode?.Value,
-            "381",
-            StringComparison.OrdinalIgnoreCase);
-        var supplierName = PartyName(invoice.AccountingSupplierParty.Party) ?? "Supplier";
-        var customerName = PartyName(invoice.AccountingCustomerParty.Party) ?? "Customer";
-        var sections = new List<ISection>();
-        var logo = ResolveLogoPath(logoPath);
-
-        var titleContents = new List<IContent>
-        {
-            new Heading(isCreditNote ? "CREDIT NOTE" : "INVOICE", 2),
-            new Text(supplierName),
-        };
-        var metadataContents = new List<IContent>
-        {
-            new KeyValue("No.", invoiceId),
-            new KeyValue("Issued", FormatDate(invoice.IssueDate)),
-            new KeyValue("Due", invoice.DueDate is { } due ? FormatDate(due) : "On receipt"),
-            new KeyValue("Currency", currency),
-        };
-        var letterhead = new List<Column>();
-        if (!string.IsNullOrWhiteSpace(logo) && File.Exists(logo))
-            letterhead.Add(new Column([new Image(logo, 40f, 40f)], new ColumnWidth.Weight(1f)));
-        letterhead.Add(new Column(titleContents, new ColumnWidth.Weight(5f)));
-        letterhead.Add(new Column(metadataContents, new ColumnWidth.Weight(4f)));
-        sections.Add(new ColumnsSection(letterhead, 12f));
-
-        sections.Add(new ColumnsSection(
-            [
-                new Column(
-                    [
-                        new Heading("Supplier", 3),
-                        new Text(FormatParty(invoice.AccountingSupplierParty.Party)),
-                    ],
-                    new ColumnWidth.Weight(1f)),
-                new Column(
-                    [
-                        new Heading("Bill to", 3),
-                        new Text(FormatParty(invoice.AccountingCustomerParty.Party)),
-                    ],
-                    new ColumnWidth.Weight(1f)),
-            ],
-            20f));
-
-        if (invoice.PayeeParty is { } payee)
-            sections.Add(new Section(
-                [
-                    new Heading("Payee", 3),
-                    new Text(FormatParty(payee)),
-                ]));
-
-        if (invoice.TaxRepresentativeParty is { } taxRepresentative)
-            sections.Add(new Section(
-                [
-                    new Heading("Tax representative", 3),
-                    new Text(FormatParty(taxRepresentative)),
-                ]));
-
-        var references = new List<IContent>();
-        if (invoice.OrderReference?.ID is { Value: { Length: > 0 } orderId })
-            references.Add(new KeyValue("Order", orderId));
-        if (invoice.InvoicePeriod is { Count: > 0 } periods)
-        {
-            var period = periods[0];
-            var start = period.StartDate is { } startDate ? FormatDate(startDate) : "…";
-            var end = period.EndDate is { } endDate ? FormatDate(endDate) : "…";
-            references.Add(new KeyValue("Period", $"{start} – {end}"));
-        }
-
-        if (references.Count > 0)
-            sections.Add(new Section(references));
-
-        AddReferenceSections(sections, invoice);
-        AddDeliverySection(sections, invoice);
-
-        foreach (var note in invoice.Note ?? [])
-        {
-            if (!string.IsNullOrWhiteSpace(note.Value))
-                sections.Add(new Section([new Text(note.Value)]));
-        }
-
-        sections.Add(BuildLineTable(invoice, currency));
-        AddAdjustmentSection(sections, invoice, currency);
-        AddTaxSection(sections, invoice, currency);
-
-        var paymentContents = new List<IContent>
-        {
-            new Heading("Payment", 3),
-            new Text(BuildPaymentBody(invoice, currency)),
-        };
-        sections.Add(new ColumnsSection(
-            [
-                new Column(paymentContents, new ColumnWidth.Weight(58f)),
-                new Column(BuildSummaryContents(invoice, currency), new ColumnWidth.Weight(42f)),
-            ],
-            22f));
-
-        AddSupportingDocumentSection(sections, invoice);
-
-        return new Document
+    static Document CreateSemanticDocument(UblInvoiceLeanContext context, List<ISection> sections) =>
+        new()
         {
             Meta = new DocumentMeta
             {
-                Title = $"Invoice {invoiceId}",
-                Subtitle = $"{supplierName} → {customerName}",
-                Author = supplierName,
-                Rights = $"UBL 2.1 · {currency}",
+                Title = $"Invoice {context.InvoiceId}",
+                Subtitle = $"{context.SupplierName} → {context.CustomerName}",
+                Author = context.SupplierName,
+                Rights = $"UBL 2.1 · {context.Currency}",
             },
             Setup = new PageSetup
             {
@@ -161,9 +62,8 @@ internal static class UblInvoiceDocumentMapper
                 IncludeBody = true,
             },
         };
-    }
 
-    static TableSection BuildLineTable(InvoiceBase invoice, string currency)
+    internal static TableSection BuildLineTable(InvoiceBase invoice, string currency)
     {
         var rows = invoice.InvoiceLine.Select(line =>
         {
@@ -235,7 +135,7 @@ internal static class UblInvoiceDocumentMapper
             });
     }
 
-    static IReadOnlyList<IContent> BuildSummaryContents(InvoiceBase invoice, string currency)
+    internal static IReadOnlyList<IContent> BuildSummaryContents(InvoiceBase invoice, string currency)
     {
         var result = new List<IContent>();
         var monetary = invoice.LegalMonetaryTotal;
@@ -272,7 +172,7 @@ internal static class UblInvoiceDocumentMapper
         return result;
     }
 
-    static void AddReferenceSections(List<ISection> sections, InvoiceBase invoice)
+    internal static void AddReferenceSections(List<ISection> sections, InvoiceBase invoice)
     {
         var references = new List<IContent>();
         AppendDocumentReference(references, "Additional", invoice.AdditionalDocumentReference);
@@ -332,7 +232,7 @@ internal static class UblInvoiceDocumentMapper
             target.Add(new KeyValue($"{label} URL", external.URI.Value));
     }
 
-    static void AddDeliverySection(List<ISection> sections, InvoiceBase invoice)
+    internal static void AddDeliverySection(List<ISection> sections, InvoiceBase invoice)
     {
         var deliveries = invoice.Delivery ?? [];
         if (deliveries.Count == 0)
@@ -356,7 +256,7 @@ internal static class UblInvoiceDocumentMapper
         sections.Add(new Section(contents));
     }
 
-    static void AddAdjustmentSection(
+    internal static void AddAdjustmentSection(
         List<ISection> sections,
         InvoiceBase invoice,
         string currency)
@@ -392,7 +292,7 @@ internal static class UblInvoiceDocumentMapper
             }));
     }
 
-    static void AddTaxSection(
+    internal static void AddTaxSection(
         List<ISection> sections,
         InvoiceBase invoice,
         string currency)

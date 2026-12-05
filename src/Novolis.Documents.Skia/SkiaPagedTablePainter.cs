@@ -185,21 +185,37 @@ internal static class SkiaPagedTableRowPainter
         float textCellX = x;
         for (var c = 0; c < spec.Columns; c++)
         {
-            var text = c < cells.Count ? cells[c] : string.Empty;
-            var colW = spec.ColWidths[c];
-            var align = SkiaPagedTableAlign.At(spec.Aligns, c);
-            var textWidth = System.Math.Max(8f, colW - spec.Padding * 2f);
-            var lines = DocumentPdf.WrapLines(text, font, textWidth);
-            var ty = cellY + spec.Padding + spec.FontSize;
-            var tx = SkiaPagedTableAlign.TextX(textCellX, colW, spec.Padding, align);
-            var skAlign = SkiaPagedTableAlign.ToSkia(align);
-            foreach (var line in lines)
-            {
-                canvas.DrawText(line, tx, ty, skAlign, font, paint);
-                ty += spec.FontSize * spec.LineHeight;
-            }
+            SkiaPagedTableCellText.Draw(
+                canvas, spec, paint, font, cells, cellY, textCellX, c);
+            textCellX += spec.ColWidths[c];
+        }
+    }
+}
 
-            textCellX += colW;
+internal static class SkiaPagedTableCellText
+{
+    internal static void Draw(
+        SKCanvas canvas,
+        SkiaPagedTableLayoutSpec spec,
+        SKPaint paint,
+        SKFont font,
+        IReadOnlyList<string> cells,
+        float cellY,
+        float textCellX,
+        int columnIndex)
+    {
+        var text = columnIndex < cells.Count ? cells[columnIndex] : string.Empty;
+        var colW = spec.ColWidths[columnIndex];
+        var align = SkiaPagedTableAlign.At(spec.Aligns, columnIndex);
+        var lines = DocumentPdf.WrapLines(
+            text, font, System.Math.Max(8f, colW - spec.Padding * 2f));
+        var ty = cellY + spec.Padding + spec.FontSize;
+        var tx = SkiaPagedTableAlign.TextX(textCellX, colW, spec.Padding, align);
+        var skAlign = SkiaPagedTableAlign.ToSkia(align);
+        foreach (var line in lines)
+        {
+            canvas.DrawText(line, tx, ty, skAlign, font, paint);
+            ty += spec.FontSize * spec.LineHeight;
         }
     }
 }

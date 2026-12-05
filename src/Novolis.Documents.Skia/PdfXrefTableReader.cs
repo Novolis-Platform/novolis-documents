@@ -27,6 +27,21 @@ internal static class PdfXrefTableReader
             return false;
         if (!PdfBinaryParsing.TryReadInt(pdf, afterOffset, out var generation, out var afterGen))
             return false;
+        return PdfXrefEntryInUse.TryConsume(pdf, ref position, objectId, offset, generation, ref afterGen, offsets);
+    }
+}
+
+internal static class PdfXrefEntryInUse
+{
+    internal static bool TryConsume(
+        byte[] pdf,
+        ref int position,
+        int objectId,
+        int offset,
+        int generation,
+        ref int afterGen,
+        Dictionary<int, int> offsets)
+    {
         afterGen = PdfBinaryParsing.SkipWhitespace(pdf, afterGen);
         if (afterGen >= pdf.Length)
             return false;

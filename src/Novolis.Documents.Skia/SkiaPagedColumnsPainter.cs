@@ -40,26 +40,43 @@ internal static class SkiaPagedColumnWidths
 {
     internal static float[] Compute(ColumnsBlock columns, float width)
     {
-        var gap = System.Math.Max(0f, columns.GapPt);
-        var usable = System.Math.Max(0f, width - gap * (columns.Columns.Count - 1));
+        var usable = UsableWidth(columns, width);
         var fractions = columns.Fractions;
-        var colWidths = new float[columns.Columns.Count];
-        if (fractions is null || fractions.Count != columns.Columns.Count)
-        {
-            var equal = usable / columns.Columns.Count;
-            for (var i = 0; i < colWidths.Length; i++)
-                colWidths[i] = equal;
-            return colWidths;
-        }
+        return fractions is null || fractions.Count != columns.Columns.Count
+            ? Equal(columns.Columns.Count, usable)
+            : FromFractions(columns.Columns.Count, fractions, usable);
+    }
 
-        float sum = 0f;
-        for (var i = 0; i < fractions.Count; i++)
-            sum += System.Math.Max(0f, fractions[i]);
-        if (sum <= 0f)
-            sum = 1f;
+    static float UsableWidth(ColumnsBlock columns, float width)
+    {
+        var gap = System.Math.Max(0f, columns.GapPt);
+        return System.Math.Max(0f, width - gap * (columns.Columns.Count - 1));
+    }
+
+    static float[] Equal(int count, float usable)
+    {
+        var colWidths = new float[count];
+        var each = usable / count;
+        for (var i = 0; i < colWidths.Length; i++)
+            colWidths[i] = each;
+        return colWidths;
+    }
+
+    static float[] FromFractions(int count, IReadOnlyList<float> fractions, float usable)
+    {
+        var colWidths = new float[count];
+        var sum = FractionSum(fractions);
         for (var i = 0; i < colWidths.Length; i++)
             colWidths[i] = usable * System.Math.Max(0f, fractions[i]) / sum;
         return colWidths;
+    }
+
+    static float FractionSum(IReadOnlyList<float> fractions)
+    {
+        float sum = 0f;
+        for (var i = 0; i < fractions.Count; i++)
+            sum += System.Math.Max(0f, fractions[i]);
+        return sum <= 0f ? 1f : sum;
     }
 }
 
