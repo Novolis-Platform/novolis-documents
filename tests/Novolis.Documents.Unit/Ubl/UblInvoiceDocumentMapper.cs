@@ -75,48 +75,6 @@ internal static class LegacyUblInvoiceDocumentMapper
 
     internal static TableBlock BuildLineTable(InvoiceBase invoice, string currency)
     {
-        _ = invoice;
-        _ = currency;
-        throw new InvalidOperationException("Moved implementation retains original method below.");
-    }
-
-    internal static TableBlock BuildSummaryTable(InvoiceBase invoice, string currency)
-    {
-        _ = invoice;
-        _ = currency;
-        throw new InvalidOperationException("Placeholder");
-    }
-
-    internal static string FormatParty(PartyBase? party) => FormatPartyImpl(party);
-
-    static string ResolveLogoPathLegacy(string? logoPath)
-    {
-        if (!string.IsNullOrWhiteSpace(logoPath) && File.Exists(logoPath))
-            return logoPath;
-
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            foreach (var candidate in new[]
-                     {
-                         Path.Combine(dir.FullName, "TestData", "logo-icon.svg"),
-                         Path.Combine(dir.FullName, "tests", "Novolis.Documents.Unit", "TestData", "logo-icon.svg"),
-                         Path.Combine(dir.FullName, ".github", "brand", "logo-icon.svg"),
-                         Path.Combine(dir.FullName, "logo-icon.svg"),
-                     })
-            {
-                if (File.Exists(candidate))
-                    return candidate;
-            }
-
-            dir = dir.Parent;
-        }
-
-        return string.Empty;
-    }
-
-    static TableBlock BuildLineTable(InvoiceBase invoice, string currency)
-    {
         var rows = new List<IReadOnlyList<string>>();
         foreach (var line in invoice.InvoiceLine)
         {
@@ -160,7 +118,7 @@ internal static class LegacyUblInvoiceDocumentMapper
         };
     }
 
-    static TableBlock BuildSummaryTable(InvoiceBase invoice, string currency)
+    internal static TableBlock BuildSummaryTable(InvoiceBase invoice, string currency)
     {
         var m = invoice.LegalMonetaryTotal;
         var rows = new List<IReadOnlyList<string>>();
@@ -205,55 +163,11 @@ internal static class LegacyUblInvoiceDocumentMapper
         return pct is { } p ? p.ToString("0.##", Nb) : "—";
     }
 
-    static string BuildPaymentBody(InvoiceBase invoice, string currency)
-    {
-        var sb = new StringBuilder();
-        var payable = Money(
-            invoice.LegalMonetaryTotal.PayableAmount.Value,
-            invoice.LegalMonetaryTotal.PayableAmount.currencyID ?? currency);
-        sb.AppendLine($"Amount due: {payable}");
-
-        if (invoice.DueDate is { } due)
-            sb.AppendLine($"Due date: {FormatDate(due)}");
-        else if (invoice.PaymentMeans?.FirstOrDefault()?.PaymentDueDate is { } payDue)
-            sb.AppendLine($"Due date: {FormatDate(payDue)}");
-        else
-            sb.AppendLine("Due on receipt");
-
-        foreach (var means in invoice.PaymentMeans ?? [])
-        {
-            var account = means.PayeeFinancialAccount;
-            if (account?.ID?.Value is { Length: > 0 } iban)
-                sb.AppendLine($"Account / IBAN: {iban}");
-            if (account?.Name?.Value is { Length: > 0 } accName)
-                sb.AppendLine($"Account name: {accName}");
-            foreach (var kid in means.PaymentID ?? [])
-            {
-                if (!string.IsNullOrWhiteSpace(kid.Value))
-                    sb.AppendLine($"Payment reference: {kid.Value}");
-            }
-        }
-
-        foreach (var terms in invoice.PaymentTerms ?? [])
-        {
-            foreach (var note in terms.Note ?? [])
-            {
-                if (!string.IsNullOrWhiteSpace(note.Value))
-                    sb.AppendLine(note.Value);
-            }
-        }
-
-        if (sb.Length == 0)
-            sb.Append("Pay as agreed.");
-
-        return sb.ToString().TrimEnd();
-    }
-
     static string? PartyName(PartyBase? party) =>
         party?.PartyName?.FirstOrDefault()?.Name?.Value
         ?? party?.PartyLegalEntity?.FirstOrDefault()?.RegistrationName?.Value;
 
-    static string FormatParty(PartyBase? party)
+    internal static string FormatParty(PartyBase? party)
     {
         if (party is null)
             return "—";
