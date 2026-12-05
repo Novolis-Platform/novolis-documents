@@ -57,7 +57,7 @@ internal static class UblSectionInvoiceComposer
                 new Column(
                     [
                         new Heading("Bill to", 3),
-                        new Text(UblSectionPartyFormatting.FormatParty(invoice.AccountingCustomerParty.Party)),
+                        new Text(UblInvoiceDocumentMapper.FormatParty(invoice.AccountingCustomerParty.Party)),
                     ],
                     new ColumnWidth.Weight(1f)),
             ],

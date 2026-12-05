@@ -372,59 +372,6 @@ internal static class UblInvoiceDocumentMapper
             sections.Add(new Section(contents));
     }
 
-    static string ResolveLogoPath(string? logoPath)
-    {
-        if (!string.IsNullOrWhiteSpace(logoPath) && File.Exists(logoPath))
-            return logoPath;
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            var candidate = Path.Combine(dir.FullName, "TestData", "logo-icon.svg");
-            if (File.Exists(candidate))
-                return candidate;
-            dir = dir.Parent;
-        }
-
-        return string.Empty;
-    }
-
-    static string BuildPaymentBody(InvoiceBase invoice, string currency)
-    {
-        var result = new StringBuilder();
-        result.AppendLine($"Amount due: {Money(invoice.LegalMonetaryTotal.PayableAmount.Value, currency)}");
-        if (invoice.DueDate is { } due)
-            result.AppendLine($"Due date: {FormatDate(due)}");
-        else if (invoice.PaymentMeans?.FirstOrDefault()?.PaymentDueDate is { } paymentDue)
-            result.AppendLine($"Due date: {FormatDate(paymentDue)}");
-        else
-            result.AppendLine("Due on receipt");
-
-        foreach (var means in invoice.PaymentMeans ?? [])
-        {
-            var account = means.PayeeFinancialAccount;
-            if (account?.ID?.Value is { Length: > 0 } iban)
-                result.AppendLine($"Account / IBAN: {iban}");
-            if (account?.Name?.Value is { Length: > 0 } accountName)
-                result.AppendLine($"Account name: {accountName}");
-            foreach (var paymentId in means.PaymentID ?? [])
-            {
-                if (!string.IsNullOrWhiteSpace(paymentId.Value))
-                    result.AppendLine($"Payment reference: {paymentId.Value}");
-            }
-        }
-
-        foreach (var terms in invoice.PaymentTerms ?? [])
-        {
-            foreach (var note in terms.Note ?? [])
-            {
-                if (!string.IsNullOrWhiteSpace(note.Value))
-                    result.AppendLine(note.Value);
-            }
-        }
-
-        return result.Length == 0 ? "Pay as agreed." : result.ToString().TrimEnd();
-    }
-
     static string? PartyName(PartyBase? party) =>
         party?.PartyName?.FirstOrDefault()?.Name?.Value
         ?? party?.PartyLegalEntity?.FirstOrDefault()?.RegistrationName?.Value;

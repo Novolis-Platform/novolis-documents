@@ -19,132 +19,16 @@ internal static class LegacyUblInvoiceDocumentMapper
     public static PagedDocument FromLean(InvoiceBase invoice, string? logoPath = null)
     {
         ArgumentNullException.ThrowIfNull(invoice);
-
-        var currency = invoice.DocumentCurrencyCode?.Value
-            ?? invoice.LegalMonetaryTotal.PayableAmount.currencyID
-            ?? "EUR";
-        var invoiceId = invoice.ID.Value;
-        var supplierName = PartyName(invoice.AccountingSupplierParty.Party) ?? "Supplier";
-        var customerName = PartyName(invoice.AccountingCustomerParty.Party) ?? "Customer";
-        var logo = ResolveLogoPath(logoPath);
-
-        var blocks = new List<IBlock>();
-
-        // Letterhead: logo + title | compact meta (2 columns only)
-        var titleStack = new List<IBlock>
-        {
-            new HeadingBlock { Level = 2, Text = "INVOICE" },
-            new ParagraphBlock { Text = supplierName },
-        };
-
-        var metaTable = new TableBlock
-        {
-            Headers = [],
-            Rows =
-            [
-                ["No.", invoiceId],
-                ["Issued", FormatDate(invoice.IssueDate)],
-                [
-                    "Due",
-                    invoice.DueDate is { } due ? FormatDate(due) : "On receipt",
-                ],
-                ["Currency", currency],
-            ],
-            ColumnWidths = [0.38f, 0.62f],
-            ColumnAlignments = [CellAlign.Left, CellAlign.Right],
-            ShowHeader = false,
-            RuleStyle = TableRuleStyle.None,
-            HeaderBackground = false,
-        };
-
-        if (!string.IsNullOrWhiteSpace(logo) && File.Exists(logo))
-        {
-            blocks.Add(new ColumnsBlock
-            {
-                GapPt = 12f,
-                Fractions = [0.10f, 0.48f, 0.42f],
-                Columns =
-                [
-                    [new ImageBlock { Path = logo, WidthPt = 40f, HeightPt = 40f }],
-                    titleStack,
-                    [metaTable],
-                ],
-            });
-        }
-        else
-        {
-            blocks.Add(new ColumnsBlock
-            {
-                GapPt = 16f,
-                Fractions = [0.55f, 0.45f],
-                Columns = [titleStack, [metaTable]],
-            });
-        }
-
-        // Where: seller | buyer
-        blocks.Add(new ColumnsBlock
-        {
-            GapPt = 20f,
-            Fractions = [0.5f, 0.5f],
-            Columns =
-            [
-                [
-                    new HeadingBlock { Level = 3, Text = "Supplier" },
-                    new ParagraphBlock { Text = FormatParty(invoice.AccountingSupplierParty.Party) },
-                ],
-                [
-                    new HeadingBlock { Level = 3, Text = "Bill to" },
-                    new ParagraphBlock { Text = FormatParty(invoice.AccountingCustomerParty.Party) },
-                ],
-            ],
-        });
-
-        var refs = new List<string>();
-        if (invoice.OrderReference?.ID is { Value: { Length: > 0 } orderId })
-            refs.Add($"Order {orderId}");
-        if (invoice.InvoicePeriod is { Count: > 0 } periods)
-        {
-            var p = periods[0];
-            var start = p.StartDate is { } s ? FormatDate(s) : "…";
-            var end = p.EndDate is { } e ? FormatDate(e) : "…";
-            refs.Add($"Period {start} – {end}");
-        }
-
-        if (refs.Count > 0)
-            blocks.Add(new ParagraphBlock { Text = string.Join("  ·  ", refs) });
-
-        foreach (var note in invoice.Note ?? [])
-        {
-            if (!string.IsNullOrWhiteSpace(note.Value))
-                blocks.Add(new ParagraphBlock { Text = note.Value });
-        }
-
-        // What: wide line table
-        blocks.Add(BuildLineTable(invoice, currency));
-
-        // How + summary side by side (summary stays 2 columns)
-        blocks.Add(new ColumnsBlock
-        {
-            GapPt = 22f,
-            Fractions = [0.58f, 0.42f],
-            Columns =
-            [
-                [
-                    new HeadingBlock { Level = 3, Text = "Payment" },
-                    new ParagraphBlock { Text = BuildPaymentBody(invoice, currency) },
-                ],
-                [BuildSummaryTable(invoice, currency)],
-            ],
-        });
-
+        var context = UblInvoiceLeanContextFactory.Create(invoice, logoPath);
+        var blocks = UblPagedInvoiceComposer.BuildBlocks(invoice, context);
         return new PagedDocument
         {
             Meta = new DocumentMeta
             {
-                Title = $"Invoice {invoiceId}",
-                Subtitle = $"{supplierName} → {customerName}",
-                Author = supplierName,
-                Rights = $"UBL 2.1 · {currency}",
+                Title = $"Invoice {context.InvoiceId}",
+                Subtitle = $"{context.SupplierName} → {context.CustomerName}",
+                Author = context.SupplierName,
+                Rights = $"UBL 2.1 · {context.Currency}",
             },
             Setup = new PageSetup
             {
@@ -189,7 +73,23 @@ internal static class LegacyUblInvoiceDocumentMapper
         };
     }
 
-    static string ResolveLogoPath(string? logoPath)
+    internal static TableBlock BuildLineTable(InvoiceBase invoice, string currency)
+    {
+        _ = invoice;
+        _ = currency;
+        throw new InvalidOperationException("Moved implementation retains original method below.");
+    }
+
+    internal static TableBlock BuildSummaryTable(InvoiceBase invoice, string currency)
+    {
+        _ = invoice;
+        _ = currency;
+        throw new InvalidOperationException("Placeholder");
+    }
+
+    internal static string FormatParty(PartyBase? party) => FormatPartyImpl(party);
+
+    static string ResolveLogoPathLegacy(string? logoPath)
     {
         if (!string.IsNullOrWhiteSpace(logoPath) && File.Exists(logoPath))
             return logoPath;
