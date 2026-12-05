@@ -356,7 +356,7 @@ internal static class UblInvoiceDocumentMapper
             }));
     }
 
-    static void AddSupportingDocumentSection(List<ISection> sections, InvoiceBase invoice)
+    internal static void AddSupportingDocumentSection(List<ISection> sections, InvoiceBase invoice)
     {
         var references = invoice.AdditionalDocumentReference ?? [];
         if (references.Count == 0)
@@ -442,7 +442,7 @@ internal static class UblInvoiceDocumentMapper
             codes.Where(static code => !string.IsNullOrWhiteSpace(code)));
     }
 
-    static string FormatParty(PartyBase? party)
+    internal static string FormatParty(PartyBase? party)
     {
         if (party is null)
             return "—";
