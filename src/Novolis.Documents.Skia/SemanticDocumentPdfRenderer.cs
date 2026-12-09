@@ -337,7 +337,7 @@ internal static class SemanticDocumentPdfRenderer
                 new TextStyle(
                     text.Style?.FontFamily ?? document.Typography.BodyFontFamily,
                     text.Style?.FontSizePt ?? document.Typography.BodyFontSizePt,
-                    document.Typography.LineHeight,
+                    text.Style?.LineHeight ?? document.Typography.LineHeight,
                     text.Style?.Bold ?? false)),
             Number number => measurer.MeasureHeight(
                 FormatNumber(number),
@@ -518,7 +518,7 @@ internal static class SemanticDocumentPdfRenderer
                 new TextStyle(
                     text.Style?.FontFamily ?? document.Typography.BodyFontFamily,
                     text.Style?.FontSizePt ?? document.Typography.BodyFontSizePt,
-                    document.Typography.LineHeight,
+                    text.Style?.LineHeight ?? document.Typography.LineHeight,
                     text.Style?.Bold ?? false)),
             Number number => measurer.MeasureWidth(
                 FormatNumber(number),

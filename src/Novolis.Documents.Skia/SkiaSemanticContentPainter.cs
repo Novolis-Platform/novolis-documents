@@ -68,7 +68,7 @@ internal static class SkiaSemanticTextPainter
             text.Value,
             SemanticDocumentPdfRenderer.ResolveTypeface(typeface, boldTypeface, text.Style?.Bold ?? false),
             text.Style?.FontSizePt ?? document.Typography.BodyFontSizePt,
-            document.Typography.LineHeight,
+            text.Style?.LineHeight ?? document.Typography.LineHeight,
             x,
             y,
             width,

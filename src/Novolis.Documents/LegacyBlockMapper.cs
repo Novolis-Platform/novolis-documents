@@ -67,7 +67,8 @@ internal static class LegacyBlockMapper
                         string.Concat(line.Spans.Select(static span => span.Text)))))]);
                 yield break;
             case TextBoxBlock box:
-                yield return new Box(box.Lines.Select(static line => (IContent)new Text(line)));
+                yield return new Box(
+                    [new Text(string.Join('\n', box.Lines), new ContentStyle { LineHeight = box.LineHeight })]);
                 yield break;
             case SceneBreakBlock scene:
                 yield return new Section([new Text(scene.Ornament)]);
@@ -151,7 +152,8 @@ internal static class LegacyBlockMapper
         CodeBlock code => new Code(string.Join(
             Environment.NewLine,
             code.ResolveLines().Select(static line => string.Concat(line.Spans.Select(static span => span.Text))))),
-        TextBoxBlock box => new Box(box.Lines.Select(static line => (IContent)new Text(line))),
+        TextBoxBlock box => new Box(
+            [new Text(string.Join('\n', box.Lines), new ContentStyle { LineHeight = box.LineHeight })]),
         SceneBreakBlock scene => new Text(scene.Ornament),
         TableBlock table => ToTable(table),
         _ => null,

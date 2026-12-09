@@ -19,11 +19,19 @@ internal static class SkiaFontLoader
             Subpixel = true,
         };
 
-    internal static SKTypeface LoadTypeface(string? path, bool bold)
+    internal static SKTypeface LoadTypeface(string? path, bool bold, string? family = null)
     {
         if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
         {
             var tf = SKTypeface.FromFile(path);
+            if (tf is not null)
+                return tf;
+        }
+
+        var installed = FindInstalledFamilyFile(family, bold);
+        if (installed is not null)
+        {
+            var tf = SKTypeface.FromFile(installed);
             if (tf is not null)
                 return tf;
         }
@@ -61,6 +69,19 @@ internal static class SkiaFontLoader
         }
 
         return SKTypeface.Default;
+    }
+
+    static string? FindInstalledFamilyFile(string? family, bool bold)
+    {
+        if (!string.Equals(family, "Georgia", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var file = bold ? "georgiab.ttf" : "georgia.ttf";
+        var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        if (string.IsNullOrEmpty(fonts))
+            return null;
+        var path = Path.Combine(fonts, file);
+        return File.Exists(path) ? path : null;
     }
 
     static SKTypeface? LoadEmbeddedTypeface(string resourceName)

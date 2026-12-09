@@ -3,7 +3,7 @@ namespace Novolis.Documents;
 /// <summary>Typography for one-column paged flow.</summary>
 public sealed class Typography
 {
-    /// <summary>Body font family name (informational; Skia embeds Liberation Serif by default).</summary>
+    /// <summary>Body font family. Georgia is used when that file is installed; otherwise Liberation Serif.</summary>
     public string BodyFontFamily { get; init; } = "Liberation Serif";
 
     /// <summary>Body size in points.</summary>
