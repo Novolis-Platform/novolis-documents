@@ -8,10 +8,10 @@ namespace Novolis.Documents.Skia;
 /// <summary>Options for PDF generation.</summary>
 public sealed class DocumentPdfOptions
 {
-    /// <summary>Optional path to a body TrueType/OpenType font file. Overrides the embedded Liberation Serif subset.</summary>
+    /// <summary>Optional path to a body TrueType/OpenType font file. Overrides embedded Garamond Libre.</summary>
     public string? BodyFontPath { get; init; }
 
-    /// <summary>Optional path to a bold font file. Overrides the embedded Liberation Serif Bold subset.</summary>
+    /// <summary>Optional path to a bold font file. Overrides embedded Garamond Libre Bold.</summary>
     public string? BoldFontPath { get; init; }
 
     /// <summary>

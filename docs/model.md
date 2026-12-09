@@ -75,7 +75,7 @@ The older `PagedDocument` / `IBlock` shape remains available only as a migration
 
 | Property | Default role |
 | --- | --- |
-| `BodyFontFamily` | Informational name; Skia embeds Liberation Serif unless overridden |
+| `BodyFontFamily` | Informational name; Skia embeds Garamond Libre unless a font path is set |
 | `BodyFontSizePt`, `H1SizePt`–`H3SizePt` | Type scale |
 | `TableFontSizePt` | ≤0 → body size (`EffectiveTableFontSizePt`) |
 | `LineHeight` | Multiplier |

@@ -233,7 +233,10 @@ public sealed class SkiaPdfTests
                 .Text("This story began with a simple question: verisimilitude feels uneven."))
             .Build();
 
-        var text = InflatePdfStreams(DocumentPdf.ToBytes(document));
+        var pdf = DocumentPdf.ToBytes(document);
+        await Assert.That(Encoding.Latin1.GetString(pdf)).Contains("GaramondLibre");
+
+        var text = InflatePdfStreams(pdf);
         var first = text.IndexOf(" Tm", StringComparison.Ordinal);
         var second = text.IndexOf(" Tm", first + 3, StringComparison.Ordinal);
         var between = text[first..second];

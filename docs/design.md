@@ -26,7 +26,7 @@ Novolis.Documents.Skia     DocumentPdf (+ SkiaSharp)
 | --- | --- |
 | `Novolis.Documents` | `Document`, sections, content, compatibility blocks, trim presets, `Header` / `Footer`, watermark |
 | `Novolis.Documents.Layout` | `SectionPaginator`, `PagePlan`, semantic fragments, `ITextMeasurer` |
-| `Novolis.Documents.Skia` | `DocumentPdf.Write` / `ToBytes` / `Layout`, embedded Liberation Serif |
+| `Novolis.Documents.Skia` | `DocumentPdf.Write` / `ToBytes` / `Layout`, embedded Garamond Libre |
 
 Skia types never leak into `Novolis.Documents` or `.Layout` public APIs.
 
@@ -70,7 +70,7 @@ See [authoring.md](authoring.md).
 - Small, predictable one-column flow suitable for trade paperbacks, reports, and invoices
 - Fluent construction that mirrors the page spine
 - Immutable `Document` suitable for mappers and codegen
-- Compact PDFs (Latin-subset Liberation Serif by default)
+- Book text set in embedded Garamond Libre
 - Domain-agnostic names so manuscripts, invoices, and labs share one model
 
 ## Consumers

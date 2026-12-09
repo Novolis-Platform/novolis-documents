@@ -15,8 +15,8 @@
     <ProjectReference Include="..\Novolis.Documents.Layout\Novolis.Documents.Layout.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Fonts\LiberationSerif-Regular.ttf" LogicalName="Novolis.Documents.Skia.Fonts.LiberationSerif-Regular.ttf" />
-    <EmbeddedResource Include="Fonts\LiberationSerif-Bold.ttf" LogicalName="Novolis.Documents.Skia.Fonts.LiberationSerif-Bold.ttf" />
-    <None Include="Fonts\LICENSE-Liberation.txt" Pack="true" PackagePath="LICENSE-Liberation.txt" />
+    <EmbeddedResource Include="Fonts\GaramondLibre-Regular.otf" LogicalName="Novolis.Documents.Skia.Fonts.GaramondLibre-Regular.otf" />
+    <EmbeddedResource Include="Fonts\GaramondLibre-Bold.otf" LogicalName="Novolis.Documents.Skia.Fonts.GaramondLibre-Bold.otf" />
+    <None Include="Fonts\LICENSE-GaramondLibre.txt" Pack="true" PackagePath="LICENSE-GaramondLibre.txt" />
   </ItemGroup>
 </Project>

@@ -24,11 +24,8 @@ internal sealed class SkiaFontBundle : IDisposable
 
     public static SkiaFontBundle LoadForTypography(Typography typography, DocumentPdfOptions options)
     {
-        var typeface = SkiaFontLoader.LoadTypeface(options.BodyFontPath, bold: false, typography.BodyFontFamily);
-        var boldTypeface = SkiaFontLoader.LoadTypeface(
-            options.BoldFontPath ?? options.BodyFontPath,
-            bold: true,
-            typography.BodyFontFamily);
+        var typeface = SkiaFontLoader.LoadTypeface(options.BodyFontPath, bold: false);
+        var boldTypeface = SkiaFontLoader.LoadTypeface(options.BoldFontPath ?? options.BodyFontPath, bold: true);
         var monoTypeface = SkiaFontLoader.LoadMonoTypeface(typography.CodeFontFamily);
         var measurer = new SkiaTextMeasurer(
             typeface,

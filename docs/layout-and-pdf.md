@@ -89,7 +89,7 @@ var options = new DocumentPdfOptions
 DocumentPdf.Write(document, path, options);
 ```
 
-Default: embedded Latin-subset **Liberation Serif** (OFL) for compact PDFs. Override paths when you need full Unicode or a house face.
+Default: embedded **Garamond Libre** (MIT). Override paths when you need a different face.
 
 ### Paint order (per page)
 

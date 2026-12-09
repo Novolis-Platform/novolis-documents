@@ -10,7 +10,7 @@ SkiaSharp PDF writer for `Document`. Measures semantic layout with the same font
 for painting and renders First, body, Last, headers, footers, tables, columns, images, and
 watermarks. No Skia types leak into `Novolis.Documents` / `.Layout` public APIs.
 
-Embeds a Latin-subset **Liberation Serif** (OFL) by default so short PDFs stay small (~tens of KB) instead of shipping full system Georgia. Override with `DocumentPdfOptions.BodyFontPath` / `BoldFontPath`.
+Embeds **Garamond Libre** (MIT) for body and bold. Override with `DocumentPdfOptions.BodyFontPath` / `BoldFontPath`.
 
 ## Install
 

@@ -4,8 +4,8 @@ namespace Novolis.Documents.Skia;
 
 internal static class SkiaFontLoader
 {
-    const string RegularFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Regular.ttf";
-    const string BoldFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Bold.ttf";
+    const string RegularFontResource = "Novolis.Documents.Skia.Fonts.GaramondLibre-Regular.otf";
+    const string BoldFontResource = "Novolis.Documents.Skia.Fonts.GaramondLibre-Bold.otf";
 
     /// <summary>
     /// Print fonts keep fractional advances. Hinting snaps each letter onto a 1pt grid,
@@ -19,19 +19,11 @@ internal static class SkiaFontLoader
             Subpixel = true,
         };
 
-    internal static SKTypeface LoadTypeface(string? path, bool bold, string? family = null)
+    internal static SKTypeface LoadTypeface(string? path, bool bold)
     {
         if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
         {
             var tf = SKTypeface.FromFile(path);
-            if (tf is not null)
-                return tf;
-        }
-
-        var installed = FindInstalledFamilyFile(family, bold);
-        if (installed is not null)
-        {
-            var tf = SKTypeface.FromFile(installed);
             if (tf is not null)
                 return tf;
         }
@@ -42,7 +34,7 @@ internal static class SkiaFontLoader
             return embedded;
 
         return SKTypeface.FromFamilyName(
-            "Georgia",
+            "Garamond Libre",
             bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
             SKFontStyleWidth.Normal,
             SKFontStyleSlant.Upright) ?? SKTypeface.Default;
@@ -69,19 +61,6 @@ internal static class SkiaFontLoader
         }
 
         return SKTypeface.Default;
-    }
-
-    static string? FindInstalledFamilyFile(string? family, bool bold)
-    {
-        if (!string.Equals(family, "Georgia", StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        var file = bold ? "georgiab.ttf" : "georgia.ttf";
-        var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        if (string.IsNullOrEmpty(fonts))
-            return null;
-        var path = Path.Combine(fonts, file);
-        return File.Exists(path) ? path : null;
     }
 
     static SKTypeface? LoadEmbeddedTypeface(string resourceName)

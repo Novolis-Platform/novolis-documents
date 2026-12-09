@@ -8,8 +8,8 @@ namespace Novolis.Documents.Skia;
 /// <summary>Writes semantic documents and compatibility paged documents to PDF via SkiaSharp.</summary>
 public static class DocumentPdf
 {
-    const string RegularFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Regular.ttf";
-    const string BoldFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Bold.ttf";
+    const string RegularFontResource = "Novolis.Documents.Skia.Fonts.GaramondLibre-Regular.otf";
+    const string BoldFontResource = "Novolis.Documents.Skia.Fonts.GaramondLibre-Bold.otf";
 
     /// <summary>Writes a semantic document to a PDF file.</summary>
     public static void Write(Document document, string path, DocumentPdfOptions? options = null)
@@ -410,7 +410,7 @@ public static class DocumentPdf
             return embedded;
 
         return SKTypeface.FromFamilyName(
-            "Georgia",
+            "Garamond Libre",
             bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
             SKFontStyleWidth.Normal,
             SKFontStyleSlant.Upright) ?? SKTypeface.Default;

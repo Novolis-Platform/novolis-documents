@@ -9,8 +9,8 @@ namespace Novolis.Documents.Skia;
 /// <summary>Skia painting pipeline for the semantic section page plan.</summary>
 internal static class SemanticDocumentPdfRenderer
 {
-    const string RegularFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Regular.ttf";
-    const string BoldFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Bold.ttf";
+    const string RegularFontResource = "Novolis.Documents.Skia.Fonts.GaramondLibre-Regular.otf";
+    const string BoldFontResource = "Novolis.Documents.Skia.Fonts.GaramondLibre-Bold.otf";
 
     public static byte[] ToBytes(Document document, DocumentPdfOptions? options) =>
         SkiaSemanticPdfEmitter.ToBytes(document, options);
@@ -812,7 +812,7 @@ internal static class SemanticDocumentPdfRenderer
         }
 
         return SKTypeface.FromFamilyName(
-                   "Georgia",
+                   "Garamond Libre",
                    bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
                    SKFontStyleWidth.Normal,
                    SKFontStyleSlant.Upright)

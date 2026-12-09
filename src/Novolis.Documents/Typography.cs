@@ -3,8 +3,8 @@ namespace Novolis.Documents;
 /// <summary>Typography for one-column paged flow.</summary>
 public sealed class Typography
 {
-    /// <summary>Body font family. Georgia is used when that file is installed; otherwise Liberation Serif.</summary>
-    public string BodyFontFamily { get; init; } = "Liberation Serif";
+    /// <summary>Body font family. Print embeds Garamond Libre unless a font path is set.</summary>
+    public string BodyFontFamily { get; init; } = "Garamond Libre";
 
     /// <summary>Body size in points.</summary>
     public float BodyFontSizePt { get; init; } = 11f;
