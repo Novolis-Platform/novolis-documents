@@ -582,7 +582,7 @@ internal static class SemanticDocumentPdfRenderer
             IsAntialias = true,
             Color = ToColor(document.Theme.TextColor),
         };
-        using var font = new SKFont(monoTypeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(monoTypeface, fontSize);
         var ty = y + 6f + fontSize;
         foreach (var line in lines)
         {
@@ -659,7 +659,7 @@ internal static class SemanticDocumentPdfRenderer
             IsAntialias = true,
             Color = ToColor(color),
         };
-        using var font = new SKFont(typeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, fontSize);
         var lines = DocumentPdf.WrapLines(text, font, width);
         var ty = y + fontSize;
         foreach (var line in lines)
@@ -684,7 +684,7 @@ internal static class SemanticDocumentPdfRenderer
             IsAntialias = true,
             Color = SKColors.Black,
         };
-        using var font = new SKFont(typeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, fontSize);
         canvas.DrawText(
             text,
             x + width / 2f,
@@ -722,7 +722,7 @@ internal static class SemanticDocumentPdfRenderer
                 watermark.Color.B,
                 alpha),
         };
-        using var font = new SKFont(boldTypeface, System.Math.Max(8f, watermark.FontSizePt));
+        using var font = SkiaFontLoader.CreatePrintFont(boldTypeface, System.Math.Max(8f, watermark.FontSizePt));
         canvas.Save();
         canvas.Translate(pageWidth / 2f, pageHeight / 2f);
         canvas.RotateDegrees(watermark.RotationDegrees);

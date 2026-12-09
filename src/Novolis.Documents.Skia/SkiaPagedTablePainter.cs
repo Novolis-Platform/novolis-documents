@@ -103,8 +103,8 @@ internal sealed class SkiaPagedTableDrawContext
             Color = new SKColor(0xEF, 0xF1, 0xF4),
             Style = SKPaintStyle.Fill,
         };
-        using var bodyFont = new SKFont(typeface, _spec.FontSize);
-        using var headerFont = new SKFont(boldTypeface, _spec.FontSize);
+        using var bodyFont = SkiaFontLoader.CreatePrintFont(typeface, _spec.FontSize);
+        using var headerFont = SkiaFontLoader.CreatePrintFont(boldTypeface, _spec.FontSize);
 
         if (_table.RuleStyle == TableRuleStyle.Horizontal)
             _canvas.DrawLine(_x, _y, _x + _width, _y, rule);

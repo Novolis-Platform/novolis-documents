@@ -154,7 +154,7 @@ public static class DocumentPdf
             IsAntialias = true,
             Color = new SKColor(ink.R, ink.G, ink.B, alpha),
         };
-        using var font = new SKFont(boldTypeface, System.Math.Max(8f, mark.FontSizePt));
+        using var font = SkiaFontLoader.CreatePrintFont(boldTypeface, System.Math.Max(8f, mark.FontSizePt));
 
         canvas.Save();
         canvas.Translate(pageWidth / 2f, pageHeight / 2f);
@@ -298,7 +298,7 @@ public static class DocumentPdf
             IsAntialias = true,
             Color = SKColors.Black,
         };
-        using var font = new SKFont(typeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, fontSize);
         var lines = WrapLines(text, font, width);
         var step = fontSize * lineHeight;
         var yy = y + fontSize;
@@ -324,7 +324,7 @@ public static class DocumentPdf
             IsAntialias = true,
             Color = SKColors.Black,
         };
-        using var font = new SKFont(typeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, fontSize);
         var baseline = y + bandHeight * 0.7f;
         canvas.DrawText(text, x + width / 2f, baseline, SKTextAlign.Center, font, paint);
     }

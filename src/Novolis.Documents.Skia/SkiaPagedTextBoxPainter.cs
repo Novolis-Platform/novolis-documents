@@ -31,7 +31,7 @@ internal static class SkiaPagedTextBoxLayout
         var gap = System.Math.Max(0f, box.LineGapPt);
         var lines = box.Lines.Count == 0 ? (IReadOnlyList<string>)[string.Empty] : box.Lines;
         var textWidth = System.Math.Max(8f, width - pad * 2f);
-        using var font = new SKFont(typeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, fontSize);
         float contentH = 0f;
         var wrapped = new List<IReadOnlyList<string>>(lines.Count);
         foreach (var line in lines)
@@ -103,7 +103,7 @@ internal static class SkiaPagedTextBoxText
             IsAntialias = true,
             Color = new SKColor(ink.R, ink.G, ink.B),
         };
-        using var font = new SKFont(typeface, layout.FontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, layout.FontSize);
         var ty = y + layout.Pad + layout.FontSize;
         foreach (var parts in layout.Wrapped)
         {

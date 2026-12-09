@@ -34,7 +34,7 @@ public sealed class SkiaTextMeasurer : ITextMeasurer
     public IReadOnlyList<string> WrapLines(string text, float widthPt, TextStyle style)
     {
         var typeface = ResolveTypeface(style);
-        using var font = new SKFont(typeface, style.FontSizePt);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, style.FontSizePt);
         return DocumentPdf.WrapLines(text ?? string.Empty, font, widthPt);
     }
 
@@ -42,7 +42,7 @@ public sealed class SkiaTextMeasurer : ITextMeasurer
     public float MeasureWidth(string text, TextStyle style)
     {
         var typeface = ResolveTypeface(style);
-        using var font = new SKFont(typeface, style.FontSizePt);
+        using var font = SkiaFontLoader.CreatePrintFont(typeface, style.FontSizePt);
         return (text ?? string.Empty)
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Split('\n')

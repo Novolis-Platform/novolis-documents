@@ -111,8 +111,8 @@ internal sealed class SkiaSemanticTableResources : IDisposable
                 Color = SemanticDocumentPdfRenderer.ToColor(document.Theme.TableHeaderBackground),
                 Style = SKPaintStyle.Fill,
             },
-            new SKFont(typeface, document.Typography.EffectiveTableFontSizePt),
-            new SKFont(boldTypeface, document.Typography.EffectiveTableFontSizePt));
+            SkiaFontLoader.CreatePrintFont(typeface, document.Typography.EffectiveTableFontSizePt),
+            SkiaFontLoader.CreatePrintFont(boldTypeface, document.Typography.EffectiveTableFontSizePt));
     }
 
     public void Dispose()

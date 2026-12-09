@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Novolis.Documents;
 using Novolis.Documents.Layout;
 using Novolis.Documents.Skia;
@@ -220,6 +222,69 @@ public sealed class SkiaPdfTests
         await Assert.That(bytes.Length).IsGreaterThan(400);
         await Assert.That(bytes[0]).IsEqualTo((byte)'%');
         await Assert.That(Encoding.Latin1.GetString(bytes)).DoesNotContain("/Outlines");
+    }
+
+    [Test]
+    public async Task Body_text_keeps_fractional_letter_advances()
+    {
+        var document = Document.Create("Spacing")
+            .Section(section => section
+                .Heading("Author's Note", 1)
+                .Text("This story began with a simple question: verisimilitude feels uneven."))
+            .Build();
+
+        var text = InflatePdfStreams(DocumentPdf.ToBytes(document));
+        var first = text.IndexOf(" Tm", StringComparison.Ordinal);
+        var second = text.IndexOf(" Tm", first + 3, StringComparison.Ordinal);
+        var between = text[first..second];
+        var snapped = Regex.Matches(between, @"(?<![\d.])\d+ 0 Td").Count;
+
+        await Assert.That(snapped).IsEqualTo(0);
+    }
+
+    static string InflatePdfStreams(byte[] pdf)
+    {
+        var latin = Encoding.Latin1.GetString(pdf);
+        var text = new StringBuilder();
+        var index = 0;
+        while (TryReadPdfStream(latin, ref index, out var raw))
+            text.Append(InflateZlib(raw));
+        return text.ToString();
+    }
+
+    static bool TryReadPdfStream(string latin, ref int index, out byte[] raw)
+    {
+        raw = [];
+        var start = latin.IndexOf("stream", index, StringComparison.Ordinal);
+        if (start < 0)
+            return false;
+        var dataStart = start + "stream".Length;
+        if (dataStart < latin.Length && (latin[dataStart] == '\r' || latin[dataStart] == '\n'))
+            dataStart++;
+        if (dataStart < latin.Length && latin[dataStart] == '\n')
+            dataStart++;
+        var end = latin.IndexOf("endstream", dataStart, StringComparison.Ordinal);
+        if (end < 0)
+            return false;
+        raw = Encoding.Latin1.GetBytes(latin[dataStart..end].TrimEnd('\r', '\n'));
+        index = end + "endstream".Length;
+        return true;
+    }
+
+    static string InflateZlib(byte[] raw)
+    {
+        try
+        {
+            using var input = new MemoryStream(raw, 2, raw.Length - 2);
+            using var deflate = new DeflateStream(input, CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            deflate.CopyTo(output);
+            return Encoding.Latin1.GetString(output.ToArray());
+        }
+        catch (InvalidDataException)
+        {
+            return string.Empty;
+        }
     }
 
     static string Utf16Title(string text)

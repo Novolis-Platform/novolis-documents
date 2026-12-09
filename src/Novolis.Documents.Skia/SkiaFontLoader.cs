@@ -7,6 +7,18 @@ internal static class SkiaFontLoader
     const string RegularFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Regular.ttf";
     const string BoldFontResource = "Novolis.Documents.Skia.Fonts.LiberationSerif-Bold.ttf";
 
+    /// <summary>
+    /// Print fonts keep fractional advances. Hinting snaps each letter onto a 1pt grid,
+    /// which is what makes body text look unevenly tracked.
+    /// </summary>
+    internal static SKFont CreatePrintFont(SKTypeface typeface, float size) =>
+        new(typeface, size)
+        {
+            LinearMetrics = true,
+            Hinting = SKFontHinting.None,
+            Subpixel = true,
+        };
+
     internal static SKTypeface LoadTypeface(string? path, bool bold)
     {
         if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))

@@ -106,7 +106,7 @@ internal static class SkiaPagedCodeLines
         float width,
         SkiaPagedCodeLayout.Result layout)
     {
-        using var font = new SKFont(monoTypeface, layout.FontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(monoTypeface, layout.FontSize);
         layout = SkiaPagedCodeLayout.WithGutter(layout, code, font);
         var textLeft = x + layout.Pad + layout.Gutter;
         canvas.Save();
