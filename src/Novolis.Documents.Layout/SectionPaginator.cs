@@ -309,15 +309,20 @@ public static class SectionPaginator
         float width,
         ITextMeasurer measurer)
     {
-        var style = CodeTextStyle(document);
+        var style = CodeTextStyle(document, code);
         return measurer.MeasureHeight(code.Source, System.Math.Max(8f, width - 12f), style) + 12f;
     }
 
-    internal static TextStyle CodeTextStyle(Document document) =>
-        new(
-            document.Typography.CodeFontFamily,
-            System.Math.Max(6f, document.Typography.BodyFontSizePt - 2f),
-            1.25f);
+    internal static TextStyle CodeTextStyle(Document document, Code? code = null) =>
+        code is not null && DocumentProse.IsFence(code.Language)
+            ? new TextStyle(
+                document.Typography.BodyFontFamily,
+                document.Typography.BodyFontSizePt,
+                1.35f)
+            : new TextStyle(
+                document.Typography.CodeFontFamily,
+                System.Math.Max(6f, document.Typography.BodyFontSizePt - 2f),
+                1.25f);
 
     internal static float MeasureRow(
         Document document,

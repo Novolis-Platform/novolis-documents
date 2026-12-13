@@ -370,10 +370,7 @@ internal static class SemanticDocumentPdfRenderer
             Code code => measurer.MeasureHeight(
                 code.Source,
                 System.Math.Max(8f, width - 12f),
-                new TextStyle(
-                    document.Typography.CodeFontFamily,
-                    System.Math.Max(6f, document.Typography.BodyFontSizePt - 2f),
-                    1.25f)) + 12f,
+                SectionPaginator.CodeTextStyle(document, code)) + 12f,
             TableSection table => MeasureTable(document, table, width, measurer),
             ColumnsSection columns => MeasureColumnsContent(document, columns, width, measurer),
             IContainer container => MeasureContents(document, container.Contents, width, measurer),
@@ -546,10 +543,7 @@ internal static class SemanticDocumentPdfRenderer
                 + MeasureNaturalWidth(document, pair.Value, measurer),
             Code code => measurer.MeasureWidth(
                 code.Source,
-                new TextStyle(
-                    document.Typography.CodeFontFamily,
-                    System.Math.Max(6f, document.Typography.BodyFontSizePt - 2f),
-                    1.25f)),
+                SectionPaginator.CodeTextStyle(document, code)),
             IContainer container => container.Contents.Count == 0
                 ? document.Typography.BodyFontSizePt
                 : container.Contents.Max(
@@ -561,34 +555,44 @@ internal static class SemanticDocumentPdfRenderer
         SKCanvas canvas,
         Document document,
         Code code,
+        SKTypeface typeface,
         SKTypeface monoTypeface,
         float x,
         float y,
         float width)
     {
-        var fontSize = System.Math.Max(6f, document.Typography.BodyFontSizePt - 2f);
-        var lineHeight = fontSize * 1.25f;
+        var prose = DocumentProse.IsFence(code.Language);
+        var style = SectionPaginator.CodeTextStyle(document, code);
+        var fontSize = style.FontSizePt;
+        var lineHeight = System.Math.Max(fontSize, fontSize * style.LineHeight);
         var lines = code.Source.Replace("\r\n", "\n").Split('\n');
         var height = lines.Length * lineHeight + 12f;
-        using var fill = new SKPaint
-        {
-            IsAntialias = true,
-            Color = ToColor(DocumentColor.LightGray),
-            Style = SKPaintStyle.Fill,
-        };
-        canvas.DrawRect(x, y, width, height, fill);
+        DrawCodeChrome(canvas, prose, x, y, width, height);
+
         using var paint = new SKPaint
         {
             IsAntialias = true,
             Color = ToColor(document.Theme.TextColor),
         };
-        using var font = SkiaFontLoader.CreatePrintFont(monoTypeface, fontSize);
+        using var font = SkiaFontLoader.CreatePrintFont(prose ? typeface : monoTypeface, fontSize);
         var ty = y + 6f + fontSize;
         foreach (var line in lines)
         {
             canvas.DrawText(line, x + 6f, ty, SKTextAlign.Left, font, paint);
             ty += lineHeight;
         }
+    }
+
+    static void DrawCodeChrome(SKCanvas canvas, bool prose, float x, float y, float width, float height)
+    {
+        using var chrome = new SKPaint
+        {
+            IsAntialias = true,
+            Color = ToColor(prose ? DocumentColor.Gray : DocumentColor.LightGray),
+            Style = prose ? SKPaintStyle.Stroke : SKPaintStyle.Fill,
+            StrokeWidth = 0.7f,
+        };
+        canvas.DrawRect(x, y, width, height, chrome);
     }
 
     internal static void DrawImage(SKCanvas canvas, Image image, float x, float y)

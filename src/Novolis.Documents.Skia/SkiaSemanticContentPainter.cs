@@ -45,7 +45,7 @@ internal static class SkiaSemanticContentPainter
                     canvas, document, pair, typeface, boldTypeface, monoTypeface, measurer, x, y, width);
                 break;
             case Code code:
-                SemanticDocumentPdfRenderer.DrawCode(canvas, document, code, monoTypeface, x, y, width);
+                SemanticDocumentPdfRenderer.DrawCode(canvas, document, code, typeface, monoTypeface, x, y, width);
                 break;
             case ColumnsSection columns:
                 SemanticDocumentPdfRenderer.DrawColumns(

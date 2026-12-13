@@ -22,7 +22,7 @@ internal static class SectionCodeSplit
     {
         result = null!;
         var lines = WrapCodeLines(code, document, width, measurer);
-        var lineHeight = CodeLineHeight(document);
+        var lineHeight = CodeLineHeight(document, code);
         const float chrome = 12f;
         var lineCount = CountCodeLinesThatFit(lines, used, separator, after, availableHeight, chrome, lineHeight);
         if (lineCount <= 0)
@@ -35,15 +35,15 @@ internal static class SectionCodeSplit
 
     static IReadOnlyList<string> WrapCodeLines(Code code, Document document, float width, ITextMeasurer measurer)
     {
-        var style = SectionPaginator.CodeTextStyle(document);
+        var style = SectionPaginator.CodeTextStyle(document, code);
         var textWidth = System.Math.Max(8f, width - 12f);
         var lines = measurer.WrapLines(code.Source, textWidth, style);
         return lines.Count == 0 ? [string.Empty] : lines;
     }
 
-    static float CodeLineHeight(Document document)
+    static float CodeLineHeight(Document document, Code code)
     {
-        var style = SectionPaginator.CodeTextStyle(document);
+        var style = SectionPaginator.CodeTextStyle(document, code);
         return System.Math.Max(style.FontSizePt, style.FontSizePt * style.LineHeight);
     }
 

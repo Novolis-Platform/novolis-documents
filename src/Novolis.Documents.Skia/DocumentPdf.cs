@@ -212,7 +212,13 @@ public static class DocumentPdf
                     width);
                 break;
             case CodeBlock code:
-                SkiaPagedCodePainter.Draw(canvas, code, monoTypeface, x, y, width);
+                SkiaPagedCodePainter.Draw(
+                    canvas,
+                    code,
+                    DocumentProse.IsFence(code.Language) ? typeface : monoTypeface,
+                    x,
+                    y,
+                    width);
                 break;
             case ImageBlock image:
                 DrawImage(canvas, image, x, y);
