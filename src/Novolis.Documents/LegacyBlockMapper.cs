@@ -48,7 +48,7 @@ internal static class LegacyBlockMapper
                 yield break;
             case HeadingBlock heading:
                 yield return new Section(
-                    [new Heading(heading.Text, System.Math.Clamp(heading.Level, 1, 4))],
+                    [new Heading(heading.Text, System.Math.Clamp(heading.Level, 1, 6))],
                     new SectionLayout { KeepWithNext = true });
                 yield break;
             case TableBlock table:
@@ -147,7 +147,7 @@ internal static class LegacyBlockMapper
     static IContent? ConvertContent(IBlock block) => block switch
     {
         ParagraphBlock paragraph => new Text(paragraph.Text),
-        HeadingBlock heading => new Heading(heading.Text, System.Math.Clamp(heading.Level, 1, 4)),
+        HeadingBlock heading => new Heading(heading.Text, System.Math.Clamp(heading.Level, 1, 6)),
         ImageBlock image => ToImage(image),
         CodeBlock code => new Code(string.Join(
             Environment.NewLine,

@@ -321,12 +321,14 @@ public sealed class SectionLayoutTests
                 .Heading("Ships", 2)
                 .Heading("Calypso", 3)
                 .Heading("Bridge", 4)
+                .Heading("Stations", 5)
+                .Heading("Helm", 6)
                 .Text("Bridge notes."))
             .Build();
 
         var plan = DocumentPaginator.Paginate(document, new FakeTextMeasurer());
         await Assert.That(plan.TocEntries.Select(static entry => (entry.Title, entry.Level)))
-            .IsEquivalentTo([("Places", 1), ("Ships", 2), ("Calypso", 3), ("Bridge", 4)]);
+            .IsEquivalentTo([("Places", 1), ("Ships", 2), ("Calypso", 3), ("Bridge", 4), ("Stations", 5), ("Helm", 6)]);
 
         var outline = PdfDocument.From(document.Meta, plan).Outlines;
         await Assert.That(outline.Count).IsEqualTo(1);
@@ -340,5 +342,11 @@ public sealed class SectionLayoutTests
         var bridge = calypso[0].Children ?? [];
         await Assert.That(bridge.Count).IsEqualTo(1);
         await Assert.That(bridge[0].Title).IsEqualTo("Bridge");
+        var stations = bridge[0].Children ?? [];
+        await Assert.That(stations.Count).IsEqualTo(1);
+        await Assert.That(stations[0].Title).IsEqualTo("Stations");
+        var helm = stations[0].Children ?? [];
+        await Assert.That(helm.Count).IsEqualTo(1);
+        await Assert.That(helm[0].Title).IsEqualTo("Helm");
     }
 }

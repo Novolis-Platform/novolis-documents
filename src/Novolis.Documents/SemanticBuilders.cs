@@ -37,6 +37,12 @@ public sealed class SectionBuilder
     /// <summary>Adds a level-four heading.</summary>
     public SectionBuilder H4(string value) => Heading(value, 4);
 
+    /// <summary>Adds a level-five heading.</summary>
+    public SectionBuilder H5(string value) => Heading(value, 5);
+
+    /// <summary>Adds a level-six heading.</summary>
+    public SectionBuilder H6(string value) => Heading(value, 6);
+
     /// <summary>Adds a semantic number.</summary>
     public SectionBuilder Number(decimal value, NumberFormat? format = null) =>
         Add(new Number(value, format ?? NumberFormat.Decimal()));
