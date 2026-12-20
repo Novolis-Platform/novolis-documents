@@ -177,7 +177,7 @@ public sealed class DocumentBuilder
         return this;
     }
 
-    /// <summary>Collects level-one headings into the PDF outline.</summary>
+    /// <summary>Collects headings into the PDF outline, nested by level.</summary>
     public DocumentBuilder Toc(bool include = true)
     {
         _includeToc = include;

@@ -3,7 +3,7 @@ using Novolis.Documents.Layout;
 namespace Novolis.Documents.Skia;
 
 /// <summary>
-/// Appends a PDF outline tree for level-1 headings.
+/// Appends a PDF outline tree for document headings.
 /// SkiaSharp does not write <c>/Outlines</c>, so this is an incremental update the Novolis PDF parser follows via <c>/Prev</c>.
 /// </summary>
 static class PdfOutlineWriter

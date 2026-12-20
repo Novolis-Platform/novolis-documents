@@ -568,12 +568,17 @@ public static class SectionPaginator
             page.Blocks = [.. page.Blocks, new PlacedBlock(legacy, y, fragment.HeightPt)];
         }
         if (fragment is FlowFragment flow)
+            CollectOutline(page, flow, outline);
+    }
+
+    static void CollectOutline(PageSlice page, FlowFragment flow, List<TocEntry> outline)
+    {
+        foreach (var heading in flow.Contents.OfType<Heading>())
         {
-            foreach (var heading in flow.Contents.OfType<Heading>().Where(static heading => heading.Level == 1))
-            {
-                outline.Add(new TocEntry(heading.Value, page.Number));
+            var level = System.Math.Clamp(heading.Level, 1, 4);
+            outline.Add(new TocEntry(heading.Value, page.Number, level));
+            if (level == 1)
                 page.ChapterTitle = heading.Value;
-            }
         }
     }
 

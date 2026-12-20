@@ -21,7 +21,7 @@ public sealed class SectionLayoutTests
         await Assert.That(plan.Pages.Select(static page => page.Kind))
             .IsEquivalentTo([PageKind.First, PageKind.Body, PageKind.Last]);
         await Assert.That(plan.TocEntries).IsEquivalentTo(
-            [new TocEntry("Invoice", 1)]);
+            [new TocEntry("Invoice", 1, 1)]);
         await Assert.That(plan.Pages.SelectMany(static page => page.Blocks)).IsEmpty();
         await Assert.That(plan.Pages.SelectMany(static page => page.Fragments)).IsNotEmpty();
     }
@@ -309,5 +309,36 @@ public sealed class SectionLayoutTests
             .IsTrue();
         await Assert.That(fragments.SelectMany(static fragment => fragment.Rows).Count)
             .IsEqualTo(rows.Length);
+    }
+
+    [Test]
+    public async Task Nested_headings_become_a_nested_pdf_outline()
+    {
+        var document = Document.Create("Reference")
+            .Toc()
+            .Section(section => section
+                .Heading("Places", 1)
+                .Heading("Ships", 2)
+                .Heading("Calypso", 3)
+                .Heading("Bridge", 4)
+                .Text("Bridge notes."))
+            .Build();
+
+        var plan = DocumentPaginator.Paginate(document, new FakeTextMeasurer());
+        await Assert.That(plan.TocEntries.Select(static entry => (entry.Title, entry.Level)))
+            .IsEquivalentTo([("Places", 1), ("Ships", 2), ("Calypso", 3), ("Bridge", 4)]);
+
+        var outline = PdfDocument.From(document.Meta, plan).Outlines;
+        await Assert.That(outline.Count).IsEqualTo(1);
+        await Assert.That(outline[0].Title).IsEqualTo("Places");
+        var ships = outline[0].Children ?? [];
+        await Assert.That(ships.Count).IsEqualTo(1);
+        await Assert.That(ships[0].Title).IsEqualTo("Ships");
+        var calypso = ships[0].Children ?? [];
+        await Assert.That(calypso.Count).IsEqualTo(1);
+        await Assert.That(calypso[0].Title).IsEqualTo("Calypso");
+        var bridge = calypso[0].Children ?? [];
+        await Assert.That(bridge.Count).IsEqualTo(1);
+        await Assert.That(bridge[0].Title).IsEqualTo("Bridge");
     }
 }

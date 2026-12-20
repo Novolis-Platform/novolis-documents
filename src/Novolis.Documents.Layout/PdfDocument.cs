@@ -17,8 +17,8 @@ public sealed class PdfDocument
     public IReadOnlyList<PdfOutlineEntry> Outlines { get; init; } = [];
 
     /// <summary>
-    /// Builds a PDF model from a finished page plan. Outline is each level-1 heading
-    /// with its resolved page number (no painted contents page).
+    /// Builds a PDF model from a finished page plan. Outline nests headings by
+    /// level with resolved page numbers (no painted contents page).
     /// </summary>
     public static PdfDocument From(DocumentMeta meta, PagePlan plan)
     {
@@ -55,15 +55,38 @@ public sealed class PdfDocument
 
     static IReadOnlyList<PdfOutlineEntry> BuildFromPlan(PagePlan plan)
     {
-        var entries = new List<PdfOutlineEntry>();
+        var roots = new List<OutlineBuild>();
+        var stack = new List<OutlineBuild>();
         foreach (var entry in plan.TocEntries)
         {
             if (string.IsNullOrWhiteSpace(entry.Title) || entry.PageNumber < 1)
                 continue;
-            entries.Add(new PdfOutlineEntry(entry.Title.Trim(), entry.PageNumber));
+
+            var level = entry.Level < 1 ? 1 : entry.Level;
+            var node = new OutlineBuild(entry.Title.Trim(), entry.PageNumber, level);
+            while (stack.Count > 0 && stack[^1].Level >= level)
+                stack.RemoveAt(stack.Count - 1);
+
+            if (stack.Count == 0)
+                roots.Add(node);
+            else
+                stack[^1].Children.Add(node);
+
+            stack.Add(node);
         }
 
-        return entries;
+        return roots.ConvertAll(static node => node.ToEntry());
+    }
+
+    sealed class OutlineBuild(string title, int pageNumber, int level)
+    {
+        public string Title { get; } = title;
+        public int PageNumber { get; } = pageNumber;
+        public int Level { get; } = level;
+        public List<OutlineBuild> Children { get; } = [];
+
+        public PdfOutlineEntry ToEntry() =>
+            new(Title, PageNumber, Children.Count == 0 ? null : Children.ConvertAll(static child => child.ToEntry()));
     }
 
     static IReadOnlyList<PdfOutlineEntry> Sanitize(IReadOnlyList<PdfOutlineEntry> outlines)
