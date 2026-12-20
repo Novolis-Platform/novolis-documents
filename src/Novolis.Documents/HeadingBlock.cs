@@ -11,4 +11,7 @@ public sealed class HeadingBlock : IBlock
 
     /// <summary>Optional source provenance.</summary>
     public ContentOrigin? Origin { get; init; }
+
+    /// <summary>When false, the heading still prints but is omitted from the PDF outline.</summary>
+    public bool InOutline { get; init; } = true;
 }

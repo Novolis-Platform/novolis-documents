@@ -576,7 +576,8 @@ public static class SectionPaginator
         foreach (var heading in flow.Contents.OfType<Heading>())
         {
             var level = System.Math.Clamp(heading.Level, 1, 6);
-            outline.Add(new TocEntry(heading.Value, page.Number, level));
+            if (heading.InOutline)
+                outline.Add(new TocEntry(heading.Value, page.Number, level));
             if (level == 1)
                 page.ChapterTitle = heading.Value;
         }
